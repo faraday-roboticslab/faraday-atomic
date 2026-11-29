@@ -18,7 +18,6 @@
   "use strict";
   const CDN = (window.ATOMIC_CDN || "https://esm.sh");
   const XTB = `${CDN}/xtb-wasm@2.0.0`;
-  const OCL = `${CDN}/openchemlib@9.26.0`;
   const RDKIT_JS = "https://unpkg.com/@rdkit/rdkit@2026.9.3/dist/RDKit_minimal.js";
   const HARTREE_KCAL = 627.5094740631;
   const KB_KCAL = 0.0019872041, T0 = 298.15;
@@ -35,7 +34,9 @@
     return L.xtb;
   }
   async function ocl() {
-    if (!L.ocl) L.ocl = await import(/* webpackIgnore: true */ OCL);
+    // xtb-wasm's own loader: it registers OpenChemLib's static resources, without which the conformer
+    // generator throws "static resources must be registered first". Importing openchemlib directly skips that.
+    if (!L.ocl) L.ocl = await (await xtb()).getOcl();
     return L.ocl;
   }
   async function rdkit() {
@@ -214,30 +215,41 @@
     const R = await rdkit();
     const mol = R.get_mol(smiles);
     if (!mol) throw new Error("Invalid SMILES.");
-    let d;
+    let d, graph;
     try {
       d = JSON.parse(mol.get_descriptors());
+      graph = JSON.parse(mol.get_json());          // for the aromatic fraction ESOL needs
     } finally {
       mol.delete();
     }
+    // MinimalLib's descriptor names, checked against the shipped build: amw, CrippenClogP, CrippenMR, tpsa,
+    // lipinskiHBD, lipinskiHBA, NumRotatableBonds, NumHeavyAtoms, NumAromaticRings, FractionCSP3.
     const mw = d.amw, logp = d.CrippenClogP, tpsa = d.tpsa;
-    const hbd = d.NumHBD ?? d.lipinskiHBD, hba = d.NumHBA ?? d.lipinskiHBA;
-    const rb = d.NumRotatableBonds;
-    const logS = 0.16 - 0.63 * logp - 0.0062 * mw + 0.066 * rb - 0.74 * (d.NumAromaticRings ? 0.3 : 0);
+    const hbd = d.lipinskiHBD, hba = d.lipinskiHBA, rb = d.NumRotatableBonds;
+    const heavy = d.NumHeavyAtoms;
+    const atoms = (((graph.molecules || [])[0] || {}).atoms) || [];
+    const arom = atoms.filter(a => a.arom || a.aromatic).length;
+    const ap = heavy ? arom / heavy : 0;           // Delaney's aromatic proportion, as the server computes it
+    const logS = 0.16 - 0.63 * logp - 0.0062 * mw + 0.066 * rb - 0.74 * ap;
     const rule = (name, checks) => ({ name, pass: checks.every(c => c[1]),
                                       violations: checks.filter(c => !c[1]).map(c => c[0]) });
     return {
       computed_in: "browser", kind: "adme",
       physchem: { molecular_weight: +mw.toFixed(2), logP_crippen: +logp.toFixed(2), tpsa_A2: +tpsa.toFixed(1),
                   h_bond_donors: hbd, h_bond_acceptors: hba, rotatable_bonds: rb,
-                  heavy_atoms: d.NumHeavyAtoms, rings: d.NumRings,
+                  heavy_atoms: heavy, aromatic_rings: d.NumAromaticRings,
+                  molar_refractivity: d.CrippenMR == null ? null : +d.CrippenMR.toFixed(1),
                   fraction_sp3: d.FractionCSP3 == null ? null : +d.FractionCSP3.toFixed(2) },
-      solubility: { log_s_esol: +logS.toFixed(2) },
+      solubility: { log_s_esol: +logS.toFixed(2),
+                    class: logS > 0 ? "very soluble" : logS > -2 ? "soluble" : logS > -4 ? "moderately soluble"
+                           : logS > -6 ? "poorly soluble" : "insoluble" },
       drug_likeness: { rules: [
         rule("Lipinski (rule of five)", [["MW > 500", mw <= 500], ["logP > 5", logp <= 5],
                                          ["H-bond donors > 5", hbd <= 5], ["H-bond acceptors > 10", hba <= 10]]),
         rule("Veber (oral bioavailability)", [["rotatable bonds > 10", rb <= 10], ["TPSA > 140", tpsa <= 140]]),
+        rule("Egan", [["TPSA > 131.6", tpsa <= 131.6], ["logP > 5.88", logp <= 5.88]]),
       ] },
+      absorption: { gi_absorption: tpsa <= 142 && logp > -3 && logp < 6, bbb_permeant: tpsa <= 79 && logp > 0.4 && logp < 6 },
       notes: [
         "Descriptors computed in your browser with RDKit compiled to WebAssembly.",
         "The browser build exposes fewer models than the server: QED, the BOILED-Egg absorption model, the PAINS and Brenk alerts and the synthetic accessibility score need the full RDKit and are only available on a server.",
