@@ -65,7 +65,7 @@
     <div class="row" style="margin-top:10px">
       <div style="flex:0 0 auto"><button class="ghost" id="go-adme">ADME-Tox only</button></div>
       <div style="flex:1 1 auto" class="sub" id="hint">
-        First run downloads the engine, about 25 MB. After that it is cached and starts immediately.
+        First run downloads the engine, about 34 MB. After that it is cached and starts immediately.
       </div>
     </div>
     <div class="bar" id="bar" hidden><i></i></div>
@@ -128,8 +128,7 @@
           </table></div>
           <div><div id="viewer"></div>
             <div class="row" style="margin-top:8px">
-              <button class="ghost" id="dl">Download XYZ</button>
-              <button class="ghost" id="vib">Vibrations and free energy</button></div></div>
+              <button class="ghost" id="dl">Download XYZ</button></div></div>
         </div>
         ${res.notes.map(n => `<p class="sub">${esc(n)}</p>`).join("")}
       </div>`;
@@ -140,20 +139,6 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
       a.download = "conformers.xyz"; document.body.appendChild(a); a.click(); a.remove();
     };
-    $("vib").onclick = () => run(async () => {
-      const c = res.conformers[0];
-      const flat = new Float64Array(res.symbols.length * 3);
-      c.coords_A.forEach((p, a) => { flat[3 * a] = p[0]; flat[3 * a + 1] = p[1]; flat[3 * a + 2] = p[2]; });
-      const v = await A.vibrations({ elements: res.symbols, coordinates: flat },
-                                   { charge: res.molecule.charge, label: res.molecule.canonical_smiles });
-      $("out").insertAdjacentHTML("beforeend", `<div class="card"><b>Vibrations of ${esc(c.id)}</b>
-        <p class="sub">${v.n_imaginary ? `<span class="pill warn">${v.n_imaginary} imaginary</span>` : `<span class="pill ok">true minimum</span>`}
-          ${v.thermochemistry ? ` · free energy ${v.thermochemistry.free_energy_eh.toFixed(6)} Eh` : ""}</p>
-        <table><tr><th>cm⁻¹</th><th>IR km/mol</th><th>Raman</th></tr>
-        ${v.modes.slice(-12).reverse().map(m => `<tr><td>${m.wavenumber_cm1}</td><td>${m.ir_km_mol ?? "–"}</td><td>${m.raman ?? "–"}</td></tr>`).join("")}</table>
-        <p class="sub">The twelve highest modes are shown.</p>
-        ${v.notes.map(n => `<p class="sub">${esc(n)}</p>`).join("")}</div>`);
-    });
   }
 
   function renderAdme(d) {

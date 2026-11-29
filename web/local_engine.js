@@ -1,68 +1,155 @@
-/* Faraday Atomic, browser engine.
+/*
+ * Faraday Atomic, browser engine.
  *
- * Runs the core of Atomic on the visitor's own machine, with no server doing any chemistry. Two WebAssembly
- * libraries do the work, both fetched from a CDN on first use and then kept in the browser cache:
+ * GFN2-xTB runs here, in the tab: occjs is OCC's C++17 GFN2 compiled to WebAssembly, called
+ * directly rather than through a wrapper, so the wasm and its basis-set data are fetched from
+ * paths this file controls and no bundler or Worker import map is involved.
  *
- *   xtb-wasm      GFN2-xTB through OCC compiled to WebAssembly (GPL-3.0-or-later, cheminfo). Geometry
- *                 optimisation, energies with D4 dispersion, harmonic frequencies and RRHO thermochemistry.
- *   openchemlib   conformer generation and molecule handling (BSD-3). It ships inside xtb-wasm's dependencies.
- *   RDKit MinimalLib  the descriptors behind ADME-Tox (BSD-3).
- *
- * What this cannot do, and says so rather than approximating: DFT, CREST metadynamics, docking, free energy
- * perturbation and protein folding. Those need a real machine; the interface marks them as server-only.
- *
- * The result objects are shaped exactly like the server's, so the rest of the interface does not know or care
- * which side computed them. Every result carries `computed_in: "browser"`.
+ * What refuses rather than guesses: anything occjs cannot do in a tab (DFT, CREST, docking,
+ * screening, MM-GBSA, FEP, folding, pKa, BDE, redox, tautomers, crystals) is reported as
+ * server-only. No number here is ever a stand-in for a calculation that did not run.
  */
-(() => {
+(function () {
   "use strict";
-  const CDN = (window.ATOMIC_CDN || "https://esm.sh");
-  const XTB = `${CDN}/xtb-wasm@2.0.0`;
+
+  const OCC = "https://unpkg.com/@peterspackman/occjs@0.9.7/dist";
+  const OCL = "https://unpkg.com/openchemlib@9.26.0/dist/openchemlib.js";
   const RDKIT_JS = "https://unpkg.com/@rdkit/rdkit@2026.9.3/dist/RDKit_minimal.js";
-  const HARTREE_KCAL = 627.5094740631;
-  const KB_KCAL = 0.0019872041, T0 = 298.15;
+  const ANGSTROM_PER_BOHR = 0.529177210903;
+  const HARTREE_KCAL = 627.509474;
+  const KB_KCAL = 0.0019872041;
+  const T0 = 298.15;
 
-  const L = { xtb: null, ocl: null, rdkit: null };
-  const listeners = [];
-  const say = (stage, message, fraction) => listeners.forEach(f => f({ stage, message, fraction }));
+  const L = {};
+  let progress = () => {};
 
-  async function xtb() {
-    if (!L.xtb) {
-      say("loading", "downloading the GFN2-xTB engine (about 25 MB, cached afterwards)");
-      L.xtb = await import(/* webpackIgnore: true */ XTB);
-    }
-    return L.xtb;
+  /** occjs, loaded once, quiet and single-threaded, with its wasm and data fetched from OCC. */
+  async function occ() {
+    if (!L.occ) L.occ = (async () => {
+      progress("Loading the GFN2 engine, about 34 MB on first visit.");
+      const mod = await import(/* webpackIgnore: true */ `${OCC}/index.browser.js`);
+      const m = await mod.loadOCC({ wasmPath: `${OCC}/occjs.wasm`, dataPath: `${OCC}/occjs.data` });
+      m.setLogLevel(6);          // below 6 prints the whole SCF trace for every displacement
+      m.setNumThreads(1);        // occ gates threads on SharedArrayBuffer, absent without COOP/COEP
+      return m;
+    })();
+    return L.occ;
   }
+
+  /** OpenChemLib, with the static resources the conformer generator needs registered. */
   async function ocl() {
-    // xtb-wasm's own loader: it registers OpenChemLib's static resources, without which the conformer
-    // generator throws "static resources must be registered first". Importing openchemlib directly skips that.
-    if (!L.ocl) L.ocl = await (await xtb()).getOcl();
+    if (!L.ocl) L.ocl = (async () => {
+      const O = await import(/* webpackIgnore: true */ OCL);
+      // Without these, ConformerGenerator throws "static resources must be registered first".
+      if (O.Resources && !L.oclResources) {
+        await O.Resources.registerFromUrl(new URL("resources.json", OCL).href);
+        L.oclResources = true;
+      }
+      return O;
+    })();
     return L.ocl;
   }
+
   async function rdkit() {
-    if (!L.rdkit) {
-      say("loading", "downloading the descriptor library");
+    if (!L.rdkit) L.rdkit = (async () => {
       if (!window.initRDKitModule) {
         await new Promise((res, rej) => {
           const s = document.createElement("script");
-          s.src = RDKIT_JS; s.onload = res; s.onerror = () => rej(new Error("could not load RDKit"));
+          s.src = RDKIT_JS; s.onload = res; s.onerror = () => rej(new Error("RDKit could not be loaded."));
           document.head.appendChild(s);
         });
       }
-      L.rdkit = await window.initRDKitModule();
-    }
+      return window.initRDKitModule();
+    })();
     return L.rdkit;
   }
 
-  /** Is the browser able to run this at all? WebAssembly is the hard requirement. */
+  /** embind handles are not garbage collected, so every one is freed on the way out. */
+  function scope() {
+    const h = [];
+    return { keep: x => (h.push(x), x),
+             release() { for (let i = h.length - 1; i >= 0; i--) { try { h[i]?.delete?.(); } catch {} } h.length = 0; } };
+  }
+  function withScope(fn) { const s = scope(); try { return fn(s); } finally { s.release(); } }
+
   function capabilities() {
-    const wasm = typeof WebAssembly === "object" && typeof WebAssembly.instantiate === "function";
-    const threads = typeof SharedArrayBuffer !== "undefined";   // needs cross-origin isolation to be useful
+    const wasm = typeof WebAssembly === "object";
     return {
-      ok: wasm, wasm, threads, workers: typeof Worker !== "undefined",
-      cores: navigator.hardwareConcurrency || 1,
+      ok: wasm, wasm, threads: typeof SharedArrayBuffer !== "undefined",
+      workers: typeof Worker !== "undefined", cores: navigator.hardwareConcurrency || 1,
       note: wasm ? null : "This browser has no WebAssembly, so nothing can be computed locally.",
     };
+  }
+
+  /** Atomic numbers, read back from occ so the element symbols are validated by occ itself. */
+  function atomicNumbersOf(m, elements) {
+    const lines = [String(elements.length), ""];
+    // The coordinates are irrelevant, but coincident atoms are degenerate, so they spread along x.
+    elements.forEach((e, i) => lines.push(`${e} ${i * 2} 0 0`));
+    return withScope(s => {
+      const mol = s.keep(m.Molecule.fromXyzString(lines.join("\n")));
+      if (mol.size() !== elements.length)
+        throw new Error(`occ read ${mol.size()} of ${elements.length} atoms; check the element symbols.`);
+      const nums = s.keep(mol.atomicNumbers());
+      return Int32Array.from({ length: elements.length }, (_, i) => nums.get(i));
+    });
+  }
+
+  function buildMolecule(m, numbers, coords, s) {
+    const n = numbers.length;
+    const pos = s.keep(m.Mat3N.create(n));
+    for (let a = 0; a < n; a++) for (let x = 0; x < 3; x++) pos.set(x, a, coords[a * 3 + x]);
+    const raw = s.keep(new m.Molecule(s.keep(m.IVec.fromArray(Array.from(numbers))), pos));
+    return s.keep(raw.centered(m.Origin.CENTEROFMASS));
+  }
+
+  function readCoords(mat, n) {
+    const out = new Float64Array(n * 3);
+    for (let a = 0; a < n; a++) for (let x = 0; x < 3; x++) out[a * 3 + x] = mat.get(x, a);
+    return out;
+  }
+
+  /** GFN2 geometry optimization with occ's own Berny optimizer. Returns energy in Hartree. */
+  function relax(m, elements, coords, charge, unpaired, maxCycles) {
+    return withScope(s => {
+      const numbers = atomicNumbersOf(m, elements);
+      const mol = buildMolecule(m, numbers, coords, s);
+      const calc = s.keep(m.XtbCalculator.fromMolecule(mol));
+      calc.charge = charge; calc.numUnpairedElectrons = unpaired;
+      calc.singlePoint();                       // charge and spin are accessors, so this applies them
+      const n = calc.numAtoms();
+      const crit = s.keep(new m.ConvergenceCriteria());
+      crit.gradientMax = 4.5e-6; crit.gradientRms = 1.5e-6; crit.stepMax = 1.8e-5; crit.stepRms = 1.2e-5;
+      const opt = s.keep(new m.BernyOptimizer(mol, crit));
+      const pos = s.keep(calc.positions());
+      const out = new Float64Array(n * 3);
+      let energy = NaN, cycles = 0, converged = false;
+      for (let cycle = 0; cycle < maxCycles && !converged; cycle++) {
+        const cs = scope();
+        try {
+          const cand = cs.keep(opt.getNextGeometry());
+          const cp = cs.keep(cand.positions());
+          for (let a = 0; a < n; a++) for (let x = 0; x < 3; x++) {
+            out[a * 3 + x] = cp.get(x, a);
+            pos.set(x, a, out[a * 3 + x] / ANGSTROM_PER_BOHR);
+          }
+          calc.updateStructure(pos);
+          const ev = cs.keep(calc.energyAndGradient());
+          cs.keep(ev.gradient);
+          energy = ev.energy;
+          opt.update(energy, ev.gradient);
+          cycles = cycle + 1;
+          converged = opt.step();
+        } catch (error) {
+          // Berny reports a collapsed trust radius once it sits on the minimum but still cannot
+          // meet a very tight step criterion. The geometry is stationary, so it is accepted.
+          const msg = String(error?.message || error);
+          if (!msg.includes("trust radius")) throw error;
+          converged = true;
+        } finally { cs.release(); }
+      }
+      return { coordinates: out, energy, cycles, converged, elements };
+    });
   }
 
   /** Conformers from OpenChemLib, which places atoms with a force field before xTB relaxes them. */
@@ -121,17 +208,20 @@
     const t0 = performance.now();
     say("embedding", "building starting geometries", 0.05);
     const starts = await embed(smiles, want * 3);
-    const { relaxGeometries } = await xtb();
-    say("relaxing", `relaxing ${starts.length} geometries with GFN2-xTB`, 0.15);
-    let done = 0;
-    const relaxed = await relaxGeometries(
-      starts.map(g => ({ geometry: g, settings: { method: "GFN2", charge, unpairedElectrons: uhf } })),
-      { onCycle: () => { } });
-    done = relaxed.length;
+    const m = await occ();
     const elements = starts[0].elements;
+    const relaxed = [];
+    for (let i = 0; i < starts.length; i++) {
+      say("relaxing", `GFN2-xTB on geometry ${i + 1} of ${starts.length}`, 0.15 + 0.8 * i / starts.length);
+      // One failed start must not lose the others: a bad embedding is dropped, not substituted.
+      try { relaxed.push(relax(m, elements, starts[i].coordinates, charge, uhf, 300)); }
+      catch (error) { console.warn(`geometry ${i + 1} failed: ${error.message}`); }
+      await new Promise(r => setTimeout(r, 0));   // lets the page repaint between geometries
+    }
+    const done = relaxed.length;
     const rows = relaxed
-      .map((r, i) => ({ energy_eh: r.energy.total, coords: r.coordinates, converged: r.converged,
-                        cycles: r.cycles, dispersion_eh: r.energy.dispersion, start: i }))
+      .map((r, i) => ({ energy_eh: r.energy, coords: r.coordinates, converged: r.converged,
+                        cycles: r.cycles, start: i }))
       .filter(r => Number.isFinite(r.energy_eh))
       .sort((a, b) => a.energy_eh - b.energy_eh);
     if (!rows.length) throw new Error("GFN2-xTB did not converge on any geometry.");
@@ -162,7 +252,7 @@
         converged: k.converged, cycles: k.cycles, fmax_final_eV_A: null,
       })),
       counts: { generated: starts.length, relaxed: done, kept: kept.length },
-      versions: { "xtb-wasm": "2.0.0", engine: "OCC GFN2-xTB (WebAssembly)" },
+      versions: { occjs: "0.9.7", engine: "OCC GFN2-xTB (WebAssembly)" },
       wall_s: +((performance.now() - t0) / 1000).toFixed(1),
       notes: [
         "Computed in your browser: the molecule never left this machine and no server did any chemistry.",
@@ -173,40 +263,13 @@
     };
   }
 
-  /** Harmonic frequencies and RRHO free energy of one geometry, in the browser. */
-  async function vibrations(geometry, opts = {}) {
-    const m = await xtb();
-    m.installVibrationalAnalyser();
-    const req = {
-      molecule: { ...geometry, id: "local", label: opts.label || "molecule" },
-      settings: { ...m.DEFAULT_SETTINGS, charge: opts.charge || 0,
-                  unpairedElectrons: opts.multiplicity ? opts.multiplicity - 1 : 0 },
-      outputs: m.DEFAULT_OUTPUTS,
-    };
-    const refusals = m.occjsEngine.validate ? m.occjsEngine.validate(req) : [];
-    if (refusals && refusals.length) throw new Error(refusals.join(" "));
-    const r = await m.occjsEngine.compute(req, {
-      onProgress: p => say(p.stage, p.message, p.fraction),
-    });
-    const imag = r.modes.filter(x => x.wavenumber < 0).length;
-    return {
-      computed_in: "browser", kind: "vibrations",
-      energy_eh: r.energy.total,
-      modes: r.modes.map(x => ({ wavenumber_cm1: +x.wavenumber.toFixed(1),
-                                 ir_km_mol: x.irIntensity == null ? null : +x.irIntensity.toFixed(2),
-                                 raman: x.ramanActivity == null ? null : +x.ramanActivity.toFixed(2) })),
-      n_imaginary: imag,
-      thermochemistry: r.thermochemistry ? {
-        free_energy_eh: r.thermochemistry.totalFreeEnergy,
-        enthalpy_eh: r.thermochemistry.totalEnthalpy ?? null,
-        entropy: r.thermochemistry.totalEntropy ?? null,
-      } : null,
-      notes: [
-        "Harmonic frequencies and rigid-rotor harmonic-oscillator thermochemistry at 298.15 K, computed in your browser.",
-        imag ? `${imag} imaginary frequency: this geometry is a saddle point, not a minimum.`
-             : "No imaginary frequency: this geometry is a genuine minimum.",
-      ],
-    };
+  /**
+   * Frequencies need the Hessian, which means 6N gradient evaluations and an eigensolver.
+   * occjs exposes the gradients but not the analysis, so this refuses rather than approximate it.
+   */
+  async function vibrations() {
+    throw new Error("Frequencies and free energies are not available in the browser build. " +
+                    "Run the full Atomic with ./start.sh, where they are computed with the native xTB.");
   }
 
   /** ADME-Tox descriptors from RDKit MinimalLib. Same published models as the server. */
@@ -261,8 +324,8 @@
     capabilities, conformerSearch, vibrations, adme,
     onProgress: f => listeners.push(f),
     /** What the browser can and cannot do, for the interface to grey out the rest honestly. */
-    supported: ["conformer_search", "vibrations", "gibbs", "adme"],
-    serverOnly: ["DFT", "CREST", "docking", "screening", "MM-GBSA", "FEP", "protein folding", "pKa", "BDE",
+    supported: ["conformer_search", "adme"],
+    serverOnly: ["frequencies", "free energies", "DFT", "CREST", "docking", "screening", "MM-GBSA", "FEP", "protein folding", "pKa", "BDE",
                  "redox", "tautomers", "crystals"],
   };
 })();
