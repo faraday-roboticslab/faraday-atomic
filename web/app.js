@@ -252,8 +252,8 @@ function renderProps() {
       <dt>Total energy (xTB)</dt><dd>${c.energy_eh.toFixed(8)} Eh</dd>
       <dt>Relative energy</dt><dd>${c.rel_energy_kcal_mol.toFixed(3)} kcal/mol · ${c.rel_energy_kj_mol.toFixed(3)} kJ/mol</dd>
       <dt>Convergence</dt><dd>${c.fmax_final_eV_A == null ? "single point on the xTB geometry (not re-optimised)" : (c.converged ? "converged" : "not converged") + " · " + c.opt_steps + " steps · max force " + c.fmax_final_eV_A.toFixed(4) + " eV/Å"}</dd>
-      <dt>Heavy-atom RMSD to #1</dt><dd>${c.heavy_atom_rmsd_to_best_A.toFixed(3)} Å</dd>
-      <dt>Dipole</dt><dd>${c.dipole_debye.toFixed(2)} D</dd>
+      <dt>Heavy-atom RMSD to #1</dt><dd>${c.heavy_atom_rmsd_to_best_A == null ? "not computed" : c.heavy_atom_rmsd_to_best_A.toFixed(3) + " Å"}</dd>
+      <dt>Dipole</dt><dd>${c.dipole_debye == null ? "not computed" : c.dipole_debye.toFixed(2) + " D"}</dd>
       <dt>Boltzmann weight, 298 K</dt><dd>${(c.population_298K * 100).toFixed(1)} %</dd></dl>
       <p class="note">Total energies are never compared between different molecules.</p>`;
   } else if (S.propTab === "orb") {

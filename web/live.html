@@ -1014,6 +1014,10 @@ onmessage = async (event) => {
   function toRun(info, local, molId) {
     const cs = local.conformers;
     const best = cs[0];
+    // Superposed here as well as on the aligned endpoint, so the per-form detail panel can show
+    // the distance to the most stable form rather than leaving it blank.
+    const fitted = A.superpose(cs.map(c => c.coords_A), local.symbols);
+    const rmsd = fitted.map((c, i) => i === 0 ? 0 : +A.rmsdAfterFit(fitted[0], c, local.symbols).toFixed(3));
     const conformers = cs.map(c => ({
       rank: c.rank, id: c.id, energy_eh: c.energy_eh,
       rel_energy_eh: c.energy_eh - best.energy_eh,
@@ -1023,7 +1027,7 @@ onmessage = async (event) => {
       converged: c.converged, opt_steps: c.cycles, fmax_final_eV_A: null,
       // These come from the server's post-processing of the wavefunction, which this build does not run.
       homo_ev: null, lumo_ev: null, homo_lumo_gap_ev: null, dipole_au: null, dipole_debye: null,
-      heavy_atom_rmsd_to_best_A: null, duplicates: [], times_found: c.times_found,
+      heavy_atom_rmsd_to_best_A: rmsd[cs.indexOf(c)], duplicates: [], times_found: c.times_found,
       coords_A: c.coords_A,
     }));
     const gap = cs.length > 1 ? cs[1].rel_energy_kcal_mol : null;
@@ -1441,8 +1445,8 @@ function renderProps() {
       <dt>Total energy (xTB)<\/dt><dd>${c.energy_eh.toFixed(8)} Eh<\/dd>
       <dt>Relative energy<\/dt><dd>${c.rel_energy_kcal_mol.toFixed(3)} kcal/mol · ${c.rel_energy_kj_mol.toFixed(3)} kJ/mol<\/dd>
       <dt>Convergence<\/dt><dd>${c.fmax_final_eV_A == null ? "single point on the xTB geometry (not re-optimised)" : (c.converged ? "converged" : "not converged") + " · " + c.opt_steps + " steps · max force " + c.fmax_final_eV_A.toFixed(4) + " eV/Å"}<\/dd>
-      <dt>Heavy-atom RMSD to #1<\/dt><dd>${c.heavy_atom_rmsd_to_best_A.toFixed(3)} Å<\/dd>
-      <dt>Dipole<\/dt><dd>${c.dipole_debye.toFixed(2)} D<\/dd>
+      <dt>Heavy-atom RMSD to #1<\/dt><dd>${c.heavy_atom_rmsd_to_best_A == null ? "not computed" : c.heavy_atom_rmsd_to_best_A.toFixed(3) + " Å"}<\/dd>
+      <dt>Dipole<\/dt><dd>${c.dipole_debye == null ? "not computed" : c.dipole_debye.toFixed(2) + " D"}<\/dd>
       <dt>Boltzmann weight, 298 K<\/dt><dd>${(c.population_298K * 100).toFixed(1)} %<\/dd><\/dl>
       <p class="note">Total energies are never compared between different molecules.<\/p>`;
   } else if (S.propTab === "orb") {

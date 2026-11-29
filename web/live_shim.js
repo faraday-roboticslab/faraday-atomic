@@ -54,6 +54,10 @@
   function toRun(info, local, molId) {
     const cs = local.conformers;
     const best = cs[0];
+    // Superposed here as well as on the aligned endpoint, so the per-form detail panel can show
+    // the distance to the most stable form rather than leaving it blank.
+    const fitted = A.superpose(cs.map(c => c.coords_A), local.symbols);
+    const rmsd = fitted.map((c, i) => i === 0 ? 0 : +A.rmsdAfterFit(fitted[0], c, local.symbols).toFixed(3));
     const conformers = cs.map(c => ({
       rank: c.rank, id: c.id, energy_eh: c.energy_eh,
       rel_energy_eh: c.energy_eh - best.energy_eh,
@@ -63,7 +67,7 @@
       converged: c.converged, opt_steps: c.cycles, fmax_final_eV_A: null,
       // These come from the server's post-processing of the wavefunction, which this build does not run.
       homo_ev: null, lumo_ev: null, homo_lumo_gap_ev: null, dipole_au: null, dipole_debye: null,
-      heavy_atom_rmsd_to_best_A: null, duplicates: [], times_found: c.times_found,
+      heavy_atom_rmsd_to_best_A: rmsd[cs.indexOf(c)], duplicates: [], times_found: c.times_found,
       coords_A: c.coords_A,
     }));
     const gap = cs.length > 1 ? cs[1].rel_energy_kcal_mol : null;
