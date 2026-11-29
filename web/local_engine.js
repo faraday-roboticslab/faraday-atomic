@@ -335,8 +335,12 @@
     const mw = d.amw, logp = d.CrippenClogP, tpsa = d.tpsa;
     const hbd = d.lipinskiHBD, hba = d.lipinskiHBA, rb = d.NumRotatableBonds;
     const heavy = d.NumHeavyAtoms;
-    const atoms = (((graph.molecules || [])[0] || {}).atoms) || [];
-    const arom = atoms.filter(a => a.arom || a.aromatic).length;
+    // RDKit's JSON is commonchem: aromaticity is not a flag on each atom but a list under the
+    // molecule's rdkitRepresentation extension. Reading a non-existent atom flag gave every
+    // molecule an aromatic proportion of zero, which put caffeine's log S at -0.4 instead of -0.87.
+    const m0 = ((graph.molecules || [])[0]) || {};
+    const ext = (m0.extensions || []).find(e => e.name === "rdkitRepresentation") || {};
+    const arom = (ext.aromaticAtoms || []).length;
     const ap = heavy ? arom / heavy : 0;           // Delaney's aromatic proportion, as the server computes it
     const logS = 0.16 - 0.63 * logp - 0.0062 * mw + 0.066 * rb - 0.74 * ap;
     const rule = (name, checks) => ({ name, pass: checks.every(c => c[1]),
