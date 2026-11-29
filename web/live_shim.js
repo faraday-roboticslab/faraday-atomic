@@ -144,7 +144,13 @@
     }
 
     if (path === "/api/submissions" && m === "POST") {
-      const text = String(body.text || "").trim();
+      // The interface's two example buttons send a key rather than text. Small molecules here,
+      // because every geometry is relaxed with GFN2 in this tab rather than on a server.
+      const EXAMPLES = {
+        flexible: "propane-1,3-diol = OCCCO",
+        batch: "éthanol = CCO\npropane-1,3-diol = OCCCO\naspirine = CC(=O)Oc1ccccc1C(=O)O",
+      };
+      const text = String(body.example ? EXAMPLES[body.example] || "" : body.text || "").trim();
       if (!text) return J({ detail: "Type a molecule first." }, 400);
       const lines = text.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 8);
       const bid = id("bat");
