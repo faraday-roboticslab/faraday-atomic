@@ -412,8 +412,8 @@ onmessage = async (event) => {
         "Computed in your browser: the molecule never left this machine and no server did any chemistry.",
         "Starting geometries come from a force field, then every one is relaxed with GFN2-xTB including D4 dispersion, which is what decides the ranking.",
         "Geometries agreeing within 0.05 kcal/mol and 0.05 Angstrom on the sorted heavy-atom distances are one minimum. How many starting geometries reached it is shown, but the populations come from the energies alone: a basin's share of the starting points says something about the sampler, not about the molecule.",
-        "This is the same method the server runs, through an independent WebAssembly implementation of GFN2-xTB (OCC). Checked against the native build: ethanol agrees to six decimals (-11.394339 Eh both), and on aspirin this page found a conformer 0.5 kcal/mol below the server's.",
-        "The starting geometries come from OpenChemLib rather than the server's ETKDG, which is the one real difference in the chemistry: where the lowest conformer needs an intramolecular hydrogen bond, this page can land one to two kcal/mol above the server. Everything downhill from the starting points is identical physics.",
+        "This is the same method the server runs, through an independent WebAssembly implementation of GFN2-xTB (OCC). Checked against the native build on the same molecules: ethanol -11.394339 Eh against -11.394339, propane-1,3-diol -18.619281 against -18.619282, and on aspirin this page found a conformer 0.5 kcal/mol below the server's.",
+        "The starting geometries come from OpenChemLib rather than the server's ETKDG. Three samplings are merged to cover what each misses, which is what finds a conformer closed by an intramolecular hydrogen bond; with fewer passes this page landed 1.5 kcal/mol above the server on propane-1,3-diol.",
       ],
     };
   }

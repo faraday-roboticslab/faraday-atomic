@@ -39,16 +39,21 @@ Measured against the native build on the same molecules:
 |---|---|---|
 | ethanol, lowest | -11.394339 Eh | -11.394339 Eh |
 | aspirin, lowest | -39.631858 Eh | -39.631029 Eh |
-| propane-1,3-diol, lowest | -18.616869 Eh | -18.619282 Eh |
+| propane-1,3-diol, lowest | -18.619281 Eh | -18.619282 Eh |
 | caffeine, log S (ESOL) | -0.87 | -0.87 (experiment -0.88) |
 
-The physics is the same once a starting geometry exists. The one real difference is where those come from:
-OpenChemLib's torsion generator rather than the server's ETKDG, so where the lowest conformer needs an
-intramolecular hydrogen bond the page can land one to two kcal/mol high, as propane-1,3-diol shows. Aspirin
-went the other way and found a conformer 0.5 kcal/mol below the server's.
+The physics is the same once a starting geometry exists. The difference is where those come from: OpenChemLib's
+torsion generator rather than the server's ETKDG. Three samplings are merged, random, 60-degree and systematic,
+because each misses what the others find; with only two, propane-1,3-diol came back 1.5 kcal/mol high because the
+hydrogen-bonded conformer was never generated. Aspirin went the other way and found a conformer 0.5 kcal/mol
+below the server's.
 
-Wall time, one thread, engine already cached: ethanol 1.9 s, propane-1,3-diol 10 s, aspirin 82 s for the full
-ensemble. Several engine instances in Web Workers is the next step there.
+Populations come from the relative energies alone. How many starting geometries reached each minimum is
+reported, never weighted with: that number describes the sampler, not the molecule, and weighting by it moved
+aspirin's lowest conformer between 78 and 92 percent on an identical set of minima.
+
+Relaxations run on up to four occjs instances in Web Workers. Wall time with the engine cached: ethanol 1.9 s,
+propane-1,3-diol 1.7 s, aspirin 26.8 s for the full 34-geometry ensemble, against 82 s before the pool.
 
 Serving it costs nothing: push it to GitHub Pages (`.github/workflows/pages.yml` does this on every push to
 `main`, once Pages is set to deploy from GitHub Actions), or open the file locally with
