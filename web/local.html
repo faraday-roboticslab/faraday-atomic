@@ -123,8 +123,8 @@
       <div class="card"><b>${res.conformers.length} distinct shapes</b>
         <span class="sub">· ${esc(res.method_label)} · ${res.wall_s} s · ${res.counts.generated} generated, ${res.counts.relaxed} relaxed</span>
         <div class="grid2" style="margin-top:12px">
-          <div><table id="tbl"><tr><th>Form</th><th>ΔE kcal/mol</th><th>Population</th><th>Converged</th></tr>
-            ${res.conformers.map((c, i) => `<tr data-i="${i}"><td>${c.id}</td><td>${c.rel_energy_kcal_mol.toFixed(2)}</td><td>${(c.population * 100).toFixed(1)} %</td><td>${c.converged ? "✅" : "⚠️"}</td></tr>`).join("")}
+          <div><table id="tbl"><tr><th>Form</th><th>Energy Eh</th><th>ΔE kcal/mol</th><th>Population</th><th>Converged</th></tr>
+            ${res.conformers.map((c, i) => `<tr data-i="${i}"><td>${c.id}</td><td>${c.energy_eh.toFixed(6)}</td><td>${c.rel_energy_kcal_mol.toFixed(2)}</td><td>${(c.population * 100).toFixed(1)} %</td><td>${c.converged ? "✅" : "⚠️"}</td></tr>`).join("")}
           </table></div>
           <div><div id="viewer"></div>
             <div class="row" style="margin-top:8px">
