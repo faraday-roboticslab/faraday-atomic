@@ -190,8 +190,19 @@
     // populated rotamers of heavy-atom bonds, while uniform 60 degree steps also turn the
     // hydroxyl and amine hydrogens the database leaves alone. More starting points cost a
     // few seconds and are what finds an intramolecular hydrogen bond.
-    const out = harvest(undefined).concat(harvest({ use60degreeSteps: true }));
-    if (!out.length) throw new Error("No 3D structure could be built for this molecule.");
+    const all = harvest(undefined).concat(harvest({ use60degreeSteps: true }));
+    if (!all.length) throw new Error("No 3D structure could be built for this molecule.");
+    // Most of those starting points are already the same shape, and relaxing each one costs a
+    // GFN2 optimization that lands on a minimum another start reaches anyway. Filtering them on
+    // the same rotation-invariant fingerprint first, with a loose threshold because they are not
+    // yet relaxed, is what keeps a drug-sized molecule in the seconds rather than the minutes.
+    const out = [], seen = [];
+    for (const g of all) {
+      const f = shapeOf(g.coordinates, g.elements);
+      if (seen.some(h => shapeDistance(h, f) < 0.25)) continue;
+      seen.push(f); out.push(g);
+      if (out.length >= Math.max(8, maxConformers)) break;
+    }
     return out;
   }
 
@@ -232,7 +243,7 @@
     const charge = opts.charge || 0, uhf = opts.multiplicity ? opts.multiplicity - 1 : 0;
     const t0 = performance.now();
     say("embedding", "building starting geometries", 0.05);
-    const starts = await embed(smiles, want * 3);
+    const starts = await embed(smiles, want * 2);
     const m = await occ();
     const elements = starts[0].elements;
     const relaxed = [];
