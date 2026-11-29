@@ -26,12 +26,17 @@ caught. They are the honest record of the project, not a changelog of features.
 
 ## Zero-cost version, with no server at all
 
-`web/local.html` is a standalone page that computes GFN2-xTB **in the tab**, with no backend anywhere:
-occjs, an independent C++17 implementation of GFN2 compiled to WebAssembly, plus RDKit and OpenChemLib,
-all fetched from a public CDN and cached by the browser. The molecule never leaves the machine.
+`web/live.html` is **the full Atomic interface with no backend**: the same page the server serves, with the
+API answered in the tab by `live_shim.js` on top of occjs, an independent C++17 implementation of GFN2
+compiled to WebAssembly, plus RDKit and OpenChemLib from a public CDN. The molecule never leaves the machine.
 
-It does conformer search with Boltzmann populations, a 3D viewer, XYZ export, and the ADME-Tox descriptors.
-Everything else refuses with a reason and points at `./start.sh`.
+Conformer search with Boltzmann populations, the 3D viewer, superposition, measurement, the energy chart,
+export and the ADME-Tox descriptors all work. Everything else refuses with a reason and points at
+`./start.sh`, exactly as the server refuses a missing engine. Nothing is replayed or approximated.
+
+`web/local.html` is the same engine behind a single form, for a lighter page. `tools/build_demo.py` builds a
+third page that replays precomputed results and computes nothing; it exists to show the interface without any
+download, and says so on every screen.
 
 Measured against the native build on the same molecules:
 
