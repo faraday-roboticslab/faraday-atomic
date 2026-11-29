@@ -1,0 +1,363 @@
+{
+ "method": "GFN2-xTB/ALPB(water)",
+ "source": "standard aqueous pKa, 25 C (CRC / IUPAC compilations)",
+ "acid": {
+  "slope": 0.18990651111410062,
+  "intercepts": {
+   "alcohol": -13.230849869781418,
+   "carboxylic": -18.878782198899774,
+   "phenol": -16.510271885315888,
+   "thiol": -15.775446400689194
+  },
+  "family_n": {
+   "alcohol": 4,
+   "carboxylic": 7,
+   "phenol": 4,
+   "thiol": 3
+  },
+  "r2": 0.985,
+  "loo_mae": 0.53,
+  "loo_max": 2.73,
+  "n": 18,
+  "pka_min": 0.52,
+  "pka_max": 15.9,
+  "reference": [
+   {
+    "name": "formic acid",
+    "smiles": "O=CO",
+    "family": "carboxylic",
+    "exp": 3.75,
+    "dE": 116.536,
+    "fit": 3.25,
+    "loo_err": 0.58
+   },
+   {
+    "name": "acetic acid",
+    "smiles": "CC(=O)O",
+    "family": "carboxylic",
+    "exp": 4.76,
+    "dE": 124.554,
+    "fit": 4.77,
+    "loo_err": 0.02
+   },
+   {
+    "name": "propanoic acid",
+    "smiles": "CCC(=O)O",
+    "family": "carboxylic",
+    "exp": 4.87,
+    "dE": 124.712,
+    "fit": 4.8,
+    "loo_err": 0.08
+   },
+   {
+    "name": "benzoic acid",
+    "smiles": "OC(=O)c1ccccc1",
+    "family": "carboxylic",
+    "exp": 4.2,
+    "dE": 124.211,
+    "fit": 4.71,
+    "loo_err": 0.64
+   },
+   {
+    "name": "chloroacetic acid",
+    "smiles": "OC(=O)CCl",
+    "family": "carboxylic",
+    "exp": 2.87,
+    "dE": 115.272,
+    "fit": 3.01,
+    "loo_err": 0.17
+   },
+   {
+    "name": "dichloroacetic acid",
+    "smiles": "OC(=O)C(Cl)Cl",
+    "family": "carboxylic",
+    "exp": 1.35,
+    "dE": 107.971,
+    "fit": 1.63,
+    "loo_err": 0.35
+   },
+   {
+    "name": "trifluoroacetic acid",
+    "smiles": "OC(=O)C(F)(F)F",
+    "family": "carboxylic",
+    "exp": 0.52,
+    "dE": 100.152,
+    "fit": 0.14,
+    "loo_err": 0.64
+   },
+   {
+    "name": "phenol",
+    "smiles": "Oc1ccccc1",
+    "family": "phenol",
+    "exp": 9.99,
+    "dE": 140.46,
+    "fit": 10.16,
+    "loo_err": 0.24
+   },
+   {
+    "name": "4-nitrophenol",
+    "smiles": "Oc1ccc(cc1)[N+](=O)[O-]",
+    "family": "phenol",
+    "exp": 7.15,
+    "dE": 122.809,
+    "fit": 6.81,
+    "loo_err": 0.58
+   },
+   {
+    "name": "4-methylphenol",
+    "smiles": "Cc1ccc(O)cc1",
+    "family": "phenol",
+    "exp": 10.26,
+    "dE": 141.804,
+    "fit": 10.42,
+    "loo_err": 0.23
+   },
+   {
+    "name": "4-chlorophenol",
+    "smiles": "Oc1ccc(Cl)cc1",
+    "family": "phenol",
+    "exp": 9.41,
+    "dE": 136.515,
+    "fit": 9.41,
+    "loo_err": 0.01
+   },
+   {
+    "name": "methanol",
+    "smiles": "CO",
+    "family": "alcohol",
+    "exp": 15.5,
+    "dE": 150.418,
+    "fit": 15.33,
+    "loo_err": 0.23
+   },
+   {
+    "name": "ethanol",
+    "smiles": "CCO",
+    "family": "alcohol",
+    "exp": 15.9,
+    "dE": 153.572,
+    "fit": 15.93,
+    "loo_err": 0.05
+   },
+   {
+    "name": "2,2,2-trifluoroethanol",
+    "smiles": "OCC(F)(F)F",
+    "family": "alcohol",
+    "exp": 12.4,
+    "dE": 136.009,
+    "fit": 12.6,
+    "loo_err": 0.31
+   },
+   {
+    "name": "thiophenol",
+    "smiles": "Sc1ccccc1",
+    "family": "thiol",
+    "exp": 6.62,
+    "dE": 127.257,
+    "fit": 8.39,
+    "loo_err": 2.73
+   },
+   {
+    "name": "ethanethiol",
+    "smiles": "CCS",
+    "family": "thiol",
+    "exp": 10.6,
+    "dE": 134.524,
+    "fit": 9.77,
+    "loo_err": 1.26
+   },
+   {
+    "name": "methanethiol",
+    "smiles": "CS",
+    "family": "thiol",
+    "exp": 10.33,
+    "dE": 132.499,
+    "fit": 9.39,
+    "loo_err": 1.42
+   },
+   {
+    "name": "2-chloroethanol",
+    "smiles": "OCCCl",
+    "family": "alcohol",
+    "exp": 14.31,
+    "dE": 144.675,
+    "fit": 14.24,
+    "loo_err": 0.09
+   }
+  ]
+ },
+ "base": {
+  "slope": 0.1672541413069125,
+  "intercepts": {
+   "amine": -9.898297842190285,
+   "aniline": -13.834063334541668,
+   "aromatic_N": -13.532062108916447
+  },
+  "family_n": {
+   "amine": 9,
+   "aniline": 5,
+   "aromatic_N": 3
+  },
+  "r2": 0.938,
+  "loo_mae": 0.73,
+  "loo_max": 2.78,
+  "n": 17,
+  "pka_min": 2.47,
+  "pka_max": 11.12,
+  "reference": [
+   {
+    "name": "ammonia",
+    "smiles": "N",
+    "family": "amine",
+    "exp": 9.25,
+    "dE": 125.481,
+    "fit": 11.09,
+    "loo_err": 2.78
+   },
+   {
+    "name": "methylamine",
+    "smiles": "CN",
+    "family": "amine",
+    "exp": 10.64,
+    "dE": 121.625,
+    "fit": 10.44,
+    "loo_err": 0.23
+   },
+   {
+    "name": "ethylamine",
+    "smiles": "CCN",
+    "family": "amine",
+    "exp": 10.67,
+    "dE": 120.879,
+    "fit": 10.32,
+    "loo_err": 0.4
+   },
+   {
+    "name": "dimethylamine",
+    "smiles": "CNC",
+    "family": "amine",
+    "exp": 10.73,
+    "dE": 119.008,
+    "fit": 10.01,
+    "loo_err": 0.82
+   },
+   {
+    "name": "trimethylamine",
+    "smiles": "CN(C)C",
+    "family": "amine",
+    "exp": 9.8,
+    "dE": 118.092,
+    "fit": 9.85,
+    "loo_err": 0.06
+   },
+   {
+    "name": "triethylamine",
+    "smiles": "CCN(CC)CC",
+    "family": "amine",
+    "exp": 10.75,
+    "dE": 119.587,
+    "fit": 10.1,
+    "loo_err": 0.73
+   },
+   {
+    "name": "piperidine",
+    "smiles": "C1CCNCC1",
+    "family": "amine",
+    "exp": 11.12,
+    "dE": 118.3,
+    "fit": 9.89,
+    "loo_err": 1.4
+   },
+   {
+    "name": "morpholine",
+    "smiles": "C1COCCN1",
+    "family": "amine",
+    "exp": 8.36,
+    "dE": 112.329,
+    "fit": 8.89,
+    "loo_err": 0.91
+   },
+   {
+    "name": "benzylamine",
+    "smiles": "NCc1ccccc1",
+    "family": "amine",
+    "exp": 9.34,
+    "dE": 119.379,
+    "fit": 10.07,
+    "loo_err": 0.82
+   },
+   {
+    "name": "aniline",
+    "smiles": "Nc1ccccc1",
+    "family": "aniline",
+    "exp": 4.6,
+    "dE": 109.446,
+    "fit": 4.47,
+    "loo_err": 0.16
+   },
+   {
+    "name": "pyridine",
+    "smiles": "c1ccncc1",
+    "family": "aromatic_N",
+    "exp": 5.23,
+    "dE": 114.274,
+    "fit": 5.58,
+    "loo_err": 0.57
+   },
+   {
+    "name": "4-methylpyridine",
+    "smiles": "Cc1ccncc1",
+    "family": "aromatic_N",
+    "exp": 6.02,
+    "dE": 116.499,
+    "fit": 5.95,
+    "loo_err": 0.1
+   },
+   {
+    "name": "imidazole",
+    "smiles": "c1c[nH]cn1",
+    "family": "aromatic_N",
+    "exp": 6.95,
+    "dE": 120.765,
+    "fit": 6.67,
+    "loo_err": 0.48
+   },
+   {
+    "name": "4-methylaniline",
+    "smiles": "Cc1ccc(N)cc1",
+    "family": "aniline",
+    "exp": 5.08,
+    "dE": 110.67,
+    "fit": 4.68,
+    "loo_err": 0.54
+   },
+   {
+    "name": "4-chloroaniline",
+    "smiles": "Nc1ccc(Cl)cc1",
+    "family": "aniline",
+    "exp": 3.98,
+    "dE": 108.374,
+    "fit": 4.29,
+    "loo_err": 0.39
+   },
+   {
+    "name": "N-methylaniline",
+    "smiles": "CNc1ccccc1",
+    "family": "aniline",
+    "exp": 4.85,
+    "dE": 108.393,
+    "fit": 4.3,
+    "loo_err": 0.7
+   },
+   {
+    "name": "3-nitroaniline",
+    "smiles": "Nc1cccc(c1)[N+](=O)[O-]",
+    "family": "aniline",
+    "exp": 2.47,
+    "dE": 102.119,
+    "fit": 3.25,
+    "loo_err": 1.29
+   }
+  ]
+ }
+}

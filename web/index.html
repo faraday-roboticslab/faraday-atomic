@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faraday Atomic</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2713%27 fill=%27%236c4dff%27/%3E%3Ccircle cx=%2712%27 cy=%2712%27 r=%274%27 fill=%27white%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo" aria-hidden="true"></span><b>Atomic</b><small>by Faraday</small></div>
+  <div class="actions" id="actions">
+    <button id="btn-import" class="btn">Import structure</button>
+    <div class="menu-wrap">
+      <button id="btn-example" class="btn">Try an example ▾</button>
+      <div id="example-menu" class="menu" hidden></div>
+    </div>
+  </div>
+  <form id="ask" class="ask" autocomplete="off">
+    <span id="staged" class="chip staged" hidden></span>
+    <input id="question" type="text" placeholder="Ask: What shapes can this molecule take, and which are the most stable?" aria-label="Question">
+    <button id="btn-ask" class="btn primary" type="submit">Ask</button>
+  </form>
+  <div class="right">
+    <button id="btn-lang" class="btn ghost" title="Language / Langue">FR</button>
+    <button id="btn-history" class="btn ghost" title="Batches in this project">History</button>
+    <button id="btn-tour" class="btn ghost" title="Replay the 90-second tour">Tour</button>
+    <span id="proj" class="chip" title="Private project"></span>
+  </div>
+</header>
+
+<main id="main">
+  <section id="stage">
+    <div id="viewer-wrap">
+      <div id="viewer"></div>
+      <div id="empty" class="empty">
+        <h1>Drop a molecule.<br>Ask a question.<br>Explore the answer in 3D.</h1>
+        <p>SMILES, SDF, MOL or XYZ, one molecule or a whole batch. Drag a file anywhere.</p>
+        <div class="empty-actions"><button class="btn primary" data-ex="flexible">Try an example</button>
+          <button class="btn" data-ex="batch">Try a batch</button></div>
+      </div>
+      <div id="vtools" class="vtools" hidden>
+        <button id="t-h" class="tool on" title="Show or hide hydrogens">H</button>
+        <button id="t-style" class="tool" title="Ball and stick / sticks">Style</button>
+        <button id="t-measure" class="tool" title="Click 2, 3 or 4 atoms to measure distance, angle, dihedral">Measure</button>
+        <button id="t-over" class="tool" title="Superpose the ticked forms (⊕ in the list)">Superpose</button>
+        <button id="t-2d" class="tool" title="Optional 2D drawing">2D</button>
+        <button id="t-reset" class="tool" title="Reset the view">Reset</button>
+      </div>
+      <div id="readout" class="readout" hidden></div>
+      <div id="inset2d" class="inset2d" hidden></div>
+      <div id="status" class="statusbar" hidden></div>
+      <div id="vlabel" class="vlabel" hidden></div>
+    </div>
+    <section id="table-wrap" hidden>
+      <div class="table-head">
+        <div id="filters" class="filters"></div>
+        <input id="tsearch" type="search" placeholder="Filter by name" aria-label="Filter molecules">
+        <div class="bulk"><button id="bulk-cancel" class="btn small">Cancel queued</button>
+          <button id="bulk-resume" class="btn small">Resume blocked</button></div>
+      </div>
+      <div class="table-scroll"><table id="mol-table"></table></div>
+    </section>
+  </section>
+
+  <aside id="side">
+    <div id="answer" class="card answer"></div>
+    <div id="chart-card" class="card" hidden>
+      <div class="card-title">Energy of each form <span class="units"><button data-u="kcal" class="on">kcal/mol</button><button data-u="kj">kJ/mol</button></span></div>
+      <svg id="chart" viewBox="0 0 360 165" role="img" aria-label="Relative energy of each form"></svg>
+      <div id="gap" class="gap"></div>
+    </div>
+    <div id="rank-card" class="card" hidden>
+      <div class="card-title">Forms found, most stable first</div>
+      <div id="ranking"></div>
+    </div>
+    <div id="props-card" class="card" hidden>
+      <div class="tabs" id="prop-tabs">
+        <button data-t="details" class="on">Details</button>
+        <button data-t="vib">Vibrations</button>
+        <button data-t="orb">Orbitals</button>
+        <button data-t="spec">Spectrum</button>
+        <button data-t="ana">Analyses</button>
+      </div>
+      <div id="props"></div>
+    </div>
+    <div id="out-card" class="card" hidden>
+      <div class="row">
+        <button id="btn-method" class="btn">Method &amp; files</button>
+        <div class="menu-wrap"><button id="btn-export" class="btn">Export ▾</button>
+          <div id="export-menu" class="menu up" hidden></div></div>
+        <button id="btn-share" class="btn">Share</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-head"><b>Method &amp; files</b><button id="drawer-close" class="btn ghost">Close</button></div>
+  <div class="tabs" id="drawer-tabs">
+    <button data-t="method" class="on">Method</button><button data-t="files">Files</button>
+    <button data-t="edit">Edit &amp; replay</button><button data-t="versions">Versions</button>
+  </div>
+  <div id="drawer-body"></div>
+</div>
+
+<div id="modal" class="modal" hidden><div class="modal-card" id="modal-card"></div></div>
+<div id="tour" class="tour" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<div id="dropveil" class="dropveil" hidden>Drop the file to import</div>
+
+<script src="/static/vendor/3Dmol-min.js"></script>
+<script src="/static/app.js"></script>
+<script src="/static/features.js"></script>
+<script src="/static/analyses.js"></script>
+<script src="/static/learn.js"></script>
+<script src="/static/i18n.js"></script>
+</body>
+</html>

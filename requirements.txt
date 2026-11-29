@@ -1,0 +1,14 @@
+# Runtime (pinned to the versions this release was tested with)
+fastapi==0.165.0
+uvicorn==0.54.0
+starlette==1.7.0
+pydantic==2.13.5
+python-multipart==0.0.32
+httpx==0.29.0
+numpy==2.5.3
+rdkit==2026.9.2
+ase==3.30.0
+tblite==0.8.0
+# DFT (optional but installed by default so "Refine (DFT)" and orbital surfaces work out of the box)
+pyscf==2.15.1
+pyscf-dispersion==1.7.0

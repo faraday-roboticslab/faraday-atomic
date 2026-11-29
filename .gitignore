@@ -1,0 +1,11 @@
+# Runtime data: projects, runs, caches. Never committed.
+data/
+.engines/
+demo/
+*.pyc
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+.DS_Store

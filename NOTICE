@@ -1,0 +1,40 @@
+Faraday Atomic
+Copyright (C) 2026 Faraday Lab
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+General Public License as published by the Free Software Foundation, either version 3 of the License, or (at
+your option) any later version. See LICENSE.
+
+------------------------------------------------------------------------------------------------------------
+Third-party code included in this repository
+------------------------------------------------------------------------------------------------------------
+
+web/vendor/3Dmol-min.js
+    3Dmol.js, BSD-3-Clause. See web/vendor/3Dmol.LICENSE.
+
+app/receptors/1iep_receptor.pdbqt, app/receptors/1iep_ligand.sdf
+    Example files from the AutoDock Vina repository (ccsb-scripps/AutoDock-Vina), Apache-2.0, derived from
+    Protein Data Bank entry 1IEP. See app/receptors/LICENSE-AutoDock-Vina.txt.
+
+------------------------------------------------------------------------------------------------------------
+Engines Atomic drives but does not ship
+------------------------------------------------------------------------------------------------------------
+
+Atomic calls these programs; none of their code is in this repository, and each keeps its own licence. Some are
+installed on demand from their own distribution channels, and the licensed ones you must obtain yourself.
+
+    tblite / xtb (GFN-xTB)          LGPL-3.0        installed as a Python package
+    CREST                           GPL-3.0         installed on demand from conda-forge or GitHub
+    RDKit                           BSD-3-Clause    installed as a Python package
+    PySCF                           Apache-2.0      installed as a Python package
+    Psi4                            LGPL-3.0        installed on demand from conda-forge
+    ASE                             LGPL-2.1        installed as a Python package
+    TorchANI and the ANI models     MIT             weights downloaded on demand
+    AutoDock Vina, Meeko            Apache-2.0      installed as Python packages
+    OpenMM, OpenFF, openmmtools     MIT / LGPL      installed on demand into a separate environment
+    ESMFold (facebook/esmfold_v1)   MIT             weights downloaded on demand from Hugging Face
+    ORCA                            own licence     you install it yourself; Atomic only runs it
+    Gaussian                        commercial      you install it yourself; Atomic only runs it
+
+Running Atomic with an engine does not change that engine's licence. If you redistribute a build that bundles a
+GPL or LGPL engine, that engine's terms apply to your distribution as well.

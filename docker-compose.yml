@@ -1,0 +1,19 @@
+# docker compose up --build   ->  http://localhost:8000
+services:
+  atomic:
+    build: .
+    ports: ["8000:8000"]
+    volumes: ["atomic-data:/data"]
+    environment:
+      # Optional: let Claude interpret questions / explain results (server-side only, never shown to browsers)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    # Defense in depth around the per-run limits enforced by the app:
+    mem_limit: 6g
+    cpus: 2
+    pids_limit: 256
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  atomic-data:
