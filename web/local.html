@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faraday Atomic · in your browser</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  body { margin: 0; font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         color: #1d1b33; background: #f7f6fc; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 24px 18px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .lede { color: #5f5a85; margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid #e6e3f3; border-radius: 14px; padding: 16px; margin: 14px 0;
+          box-shadow: 0 1px 2px rgba(30,20,80,.04); }
+  label { display: block; font-size: 13px; color: #5f5a85; margin-bottom: 4px; }
+  input, select { width: 100%; padding: 9px 11px; border: 1px solid #d9d6ee; border-radius: 9px; font: inherit; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .row > * { flex: 1 1 160px; }
+  button { background: #6c4dff; color: #fff; border: 0; border-radius: 9px; padding: 10px 16px; font: inherit;
+           font-weight: 600; cursor: pointer; }
+  button:disabled { background: #b9b3dd; cursor: default; }
+  button.ghost { background: #efedf9; color: #3b3660; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f0eef8; }
+  th { color: #5f5a85; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  tr.sel td { background: #f3f0ff; }
+  .sub { color: #6b6590; font-size: 12.5px; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .ok { background: #e4f7ec; color: #15724a; } .no { background: #fdeaea; color: #a3252b; }
+  .warn { background: #fff4e0; color: #8a5b00; }
+  #viewer { width: 100%; height: 320px; position: relative; border-radius: 10px; overflow: hidden;
+            background: #fbfaff; border: 1px solid #ecebf7; }
+  .bar { height: 6px; background: #ece9fa; border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .bar i { display: block; height: 100%; background: #6c4dff; width: 0; transition: width .3s; }
+  code { background: #f3f1fb; padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Faraday Atomic</h1>
+  <p class="lede">Real GFN2-xTB chemistry, computed on this machine. Your molecule is never uploaded, and no
+    server does any of the work.</p>
+
+  <div class="card" id="cap"></div>
+
+  <div class="card">
+    <div class="row">
+      <div style="flex:3 1 280px">
+        <label for="smi">Molecule (SMILES)</label>
+        <input id="smi" value="OCCCO" placeholder="CCO, c1ccccc1, CC(=O)Oc1ccccc1C(=O)O">
+      </div>
+      <div style="flex:0 1 120px">
+        <label for="n">Conformers</label>
+        <select id="n"><option>5</option><option selected>10</option><option>20</option></select>
+      </div>
+      <div style="flex:0 1 110px">
+        <label for="q">Charge</label>
+        <input id="q" type="number" value="0" step="1">
+      </div>
+      <div style="flex:0 0 auto"><button id="go">Compute</button></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div style="flex:0 0 auto"><button class="ghost" id="go-adme">ADME-Tox only</button></div>
+      <div style="flex:1 1 auto" class="sub" id="hint">
+        First run downloads the engine, about 25 MB. After that it is cached and starts immediately.
+      </div>
+    </div>
+    <div class="bar" id="bar" hidden><i></i></div>
+    <p class="sub" id="prog"></p>
+  </div>
+
+  <div id="out"></div>
+
+  <div class="card">
+    <b>What this page cannot do</b>
+    <p class="sub" id="serveronly"></p>
+    <p class="sub">Those need a machine, not a tab. Run the full Atomic with <code>./start.sh</code> from the
+      <a href="https://github.com/faraday-roboticslab/faraday-atomic">repository</a> and they all become available.</p>
+  </div>
+</div>
+
+<script src="vendor/3Dmol-min.js"></script>
+<script src="local_engine.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const A = window.AtomicLocal;
+  let viewer = null, last = null;
+
+  const cap = A.capabilities();
+  $("cap").innerHTML = cap.ok
+    ? `<span class="pill ok">Ready</span> <span class="sub">WebAssembly available, ${cap.cores} core(s) detected${cap.threads ? ", threads enabled" : ", single-threaded"}.</span>`
+    : `<span class="pill no">Not available</span> <span class="sub">${cap.note}</span>`;
+  $("serveronly").textContent = A.serverOnly.join(" · ");
+  if (!cap.ok) { $("go").disabled = true; $("go-adme").disabled = true; }
+
+  A.onProgress(p => {
+    $("prog").textContent = [p.stage, p.message].filter(Boolean).join(": ");
+    if (p.fraction != null) { $("bar").hidden = false; $("bar").firstElementChild.style.width = (p.fraction * 100) + "%"; }
+  });
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function xyz(res, i) {
+    const c = res.conformers[i];
+    return `${res.symbols.length}\n${c.id}\n` +
+      res.symbols.map((s, a) => `${s} ${c.coords_A[a].map(v => v.toFixed(5)).join(" ")}`).join("\n");
+  }
+  function show(res, i) {
+    if (!viewer) viewer = $3Dmol.createViewer($("viewer"), { backgroundColor: "white" });
+    viewer.clear(); viewer.addModel(xyz(res, i), "xyz");
+    viewer.setStyle({}, { stick: { radius: 0.14 }, sphere: { scale: 0.23 } });
+    viewer.zoomTo(); viewer.render();
+    document.querySelectorAll("#tbl tr").forEach((r, k) => r.classList.toggle("sel", k === i + 1));
+  }
+
+  function render(res) {
+    last = res;
+    $("out").innerHTML = `
+      <div class="card"><b>${res.conformers.length} distinct shapes</b>
+        <span class="sub">· ${esc(res.method_label)} · ${res.wall_s} s · ${res.counts.generated} generated, ${res.counts.relaxed} relaxed</span>
+        <div class="grid2" style="margin-top:12px">
+          <div><table id="tbl"><tr><th>Form</th><th>ΔE kcal/mol</th><th>Population</th><th>Converged</th></tr>
+            ${res.conformers.map((c, i) => `<tr data-i="${i}"><td>${c.id}</td><td>${c.rel_energy_kcal_mol.toFixed(2)}</td><td>${(c.population * 100).toFixed(1)} %</td><td>${c.converged ? "✅" : "⚠️"}</td></tr>`).join("")}
+          </table></div>
+          <div><div id="viewer"></div>
+            <div class="row" style="margin-top:8px">
+              <button class="ghost" id="dl">Download XYZ</button>
+              <button class="ghost" id="vib">Vibrations and free energy</button></div></div>
+        </div>
+        ${res.notes.map(n => `<p class="sub">${esc(n)}</p>`).join("")}
+      </div>`;
+    document.querySelectorAll("#tbl tr[data-i]").forEach(r => r.onclick = () => show(res, +r.dataset.i));
+    show(res, 0);
+    $("dl").onclick = () => {
+      const blob = new Blob([res.conformers.map((_, i) => xyz(res, i)).join("\n")], { type: "chemical/x-xyz" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = "conformers.xyz"; document.body.appendChild(a); a.click(); a.remove();
+    };
+    $("vib").onclick = () => run(async () => {
+      const c = res.conformers[0];
+      const flat = new Float64Array(res.symbols.length * 3);
+      c.coords_A.forEach((p, a) => { flat[3 * a] = p[0]; flat[3 * a + 1] = p[1]; flat[3 * a + 2] = p[2]; });
+      const v = await A.vibrations({ elements: res.symbols, coordinates: flat },
+                                   { charge: res.molecule.charge, label: res.molecule.canonical_smiles });
+      $("out").insertAdjacentHTML("beforeend", `<div class="card"><b>Vibrations of ${esc(c.id)}</b>
+        <p class="sub">${v.n_imaginary ? `<span class="pill warn">${v.n_imaginary} imaginary</span>` : `<span class="pill ok">true minimum</span>`}
+          ${v.thermochemistry ? ` · free energy ${v.thermochemistry.free_energy_eh.toFixed(6)} Eh` : ""}</p>
+        <table><tr><th>cm⁻¹</th><th>IR km/mol</th><th>Raman</th></tr>
+        ${v.modes.slice(-12).reverse().map(m => `<tr><td>${m.wavenumber_cm1}</td><td>${m.ir_km_mol ?? "–"}</td><td>${m.raman ?? "–"}</td></tr>`).join("")}</table>
+        <p class="sub">The twelve highest modes are shown.</p>
+        ${v.notes.map(n => `<p class="sub">${esc(n)}</p>`).join("")}</div>`);
+    });
+  }
+
+  function renderAdme(d) {
+    const p = d.physchem;
+    $("out").innerHTML = `<div class="card"><b>ADME-Tox</b>
+      <table>
+        <tr><td>Molecular weight</td><td>${p.molecular_weight} g/mol</td></tr>
+        <tr><td>logP (Crippen)</td><td>${p.logP_crippen}</td></tr>
+        <tr><td>TPSA</td><td>${p.tpsa_A2} Å²</td></tr>
+        <tr><td>H-bond donors / acceptors</td><td>${p.h_bond_donors} / ${p.h_bond_acceptors}</td></tr>
+        <tr><td>Rotatable bonds</td><td>${p.rotatable_bonds}</td></tr>
+        <tr><td>log S (ESOL)</td><td>${d.solubility.log_s_esol}</td></tr>
+        ${d.drug_likeness.rules.map(r => `<tr><td>${esc(r.name)}</td><td>${r.pass ? "✅" : "❌ " + r.violations.map(esc).join(", ")}</td></tr>`).join("")}
+      </table>${d.notes.map(n => `<p class="sub">${esc(n)}</p>`).join("")}</div>`;
+  }
+
+  async function run(fn) {
+    $("go").disabled = $("go-adme").disabled = true;
+    $("prog").textContent = ""; $("bar").hidden = true;
+    try { await fn(); }
+    catch (e) { $("out").insertAdjacentHTML("afterbegin", `<div class="card"><span class="pill no">Refused</span> <span class="sub">${esc(e.message)}</span></div>`); }
+    finally { $("go").disabled = $("go-adme").disabled = false; $("bar").hidden = true; $("prog").textContent = ""; }
+  }
+
+  $("go").onclick = () => run(async () => render(await A.conformerSearch($("smi").value.trim(),
+    { max_conformers: +$("n").value, charge: +$("q").value })));
+  $("go-adme").onclick = () => run(async () => renderAdme(await A.adme($("smi").value.trim())));
+})();
+</script>
+</body>
+</html>

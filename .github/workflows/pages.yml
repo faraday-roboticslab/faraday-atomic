@@ -1,0 +1,44 @@
+# Publishes the browser-only build to GitHub Pages. Hosting costs nothing because the page does no server work:
+# the visitor's own machine runs GFN2-xTB through WebAssembly, and the WebAssembly itself comes from a CDN.
+name: Deploy the browser build to Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble the static site
+        run: |
+          mkdir -p site
+          cp -r web/* site/
+          # local.html is the whole application here: it becomes the landing page
+          cp web/local.html site/index.html
+          # nothing on this site talks to a server, so the server-only pages are left out
+          rm -f site/demo_shim.js
+          echo "faraday-atomic" > site/.nojekyll
+          ls -la site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
