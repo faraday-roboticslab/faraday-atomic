@@ -172,6 +172,10 @@
         // and null once the strategy has no distinct torsion set left.
         const m = gen.getNextConformerAsMolecule();
         if (!m) break;
+        // MMFF94s places the atoms properly before GFN2 refines them. Without it, a raw torsion
+        // set can sit in a shallow minimum next to the real one, and the ensemble misses it.
+        try { new O.ForceFieldMMFF94(m, O.ForceFieldMMFF94.MMFF94S).minimise(); }
+        catch { /* MMFF94 does not cover every element; the raw conformer is still a usable start */ }
         const n = m.getAllAtoms(), coords = new Float64Array(3 * n), elements = [];
         for (let a = 0; a < n; a++) {
           coords[3 * a] = m.getAtomX(a); coords[3 * a + 1] = m.getAtomY(a); coords[3 * a + 2] = m.getAtomZ(a);
@@ -182,36 +186,39 @@
       return got;
     };
 
-    let out = harvest(undefined);
-    // The torsion database only rotates bonds between heavy atoms, so a hydroxyl or amine
-    // rotation yields a single starting geometry. Uniform 60 degree steps cover those too.
-    if (out.length < Math.min(maxConformers, 2)) {
-      const more = harvest({ use60degreeSteps: true });
-      if (more.length > out.length) out = more;
-    }
+    // Both strategies are used and their results merged: the torsion database knows the
+    // populated rotamers of heavy-atom bonds, while uniform 60 degree steps also turn the
+    // hydroxyl and amine hydrogens the database leaves alone. More starting points cost a
+    // few seconds and are what finds an intramolecular hydrogen bond.
+    const out = harvest(undefined).concat(harvest({ use60degreeSteps: true }));
     if (!out.length) throw new Error("No 3D structure could be built for this molecule.");
     return out;
   }
 
-  /** Heavy-atom RMSD after translating both onto their centroid. Used only to drop duplicate conformers. */
-  function rmsdHeavy(a, b, elements) {
+  /**
+   * The sorted list of heavy-atom interatomic distances. Two geometries of the same conformer
+   * have the same list however they are rotated or reflected, which a coordinate RMSD does not,
+   * so this is what decides whether a relaxed geometry is a new minimum or a copy of one.
+   */
+  function shapeOf(coords, elements) {
     const idx = [];
     for (let i = 0; i < elements.length; i++) if (elements[i] !== "H") idx.push(i);
-    if (idx.length < 2) return Infinity;
-    const cen = c => {
-      const m = [0, 0, 0];
-      idx.forEach(i => { m[0] += c[3 * i]; m[1] += c[3 * i + 1]; m[2] += c[3 * i + 2]; });
-      return m.map(x => x / idx.length);
-    };
-    const ca = cen(a), cb = cen(b);
-    let s = 0;
-    for (const i of idx) {
-      for (let k = 0; k < 3; k++) {
-        const d = (a[3 * i + k] - ca[k]) - (b[3 * i + k] - cb[k]);
-        s += d * d;
-      }
+    const d = [];
+    for (let a = 0; a < idx.length; a++) for (let b = a + 1; b < idx.length; b++) {
+      const i = idx[a], j = idx[b];
+      d.push(Math.hypot(coords[3 * i] - coords[3 * j],
+                        coords[3 * i + 1] - coords[3 * j + 1],
+                        coords[3 * i + 2] - coords[3 * j + 2]));
     }
-    return Math.sqrt(s / idx.length);   // no rotational alignment: this only removes near-identical copies
+    return d.sort((x, y) => x - y);
+  }
+
+  /** RMS difference between two shape fingerprints, in Angstrom. */
+  function shapeDistance(a, b) {
+    if (a.length !== b.length || !a.length) return Infinity;
+    let s = 0;
+    for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2;
+    return Math.sqrt(s / a.length);
   }
 
   /**
@@ -243,17 +250,22 @@
       .filter(r => Number.isFinite(r.energy_eh))
       .sort((a, b) => a.energy_eh - b.energy_eh);
     if (!rows.length) throw new Error("GFN2-xTB did not converge on any geometry.");
-    // keep distinct minima only
+    // Distinct minima only. Geometries that agree in energy and in shape are the same minimum
+    // reached from different starting points, including mirror images; they are counted, not listed,
+    // because a degenerate copy that gets its own row double counts its Boltzmann weight.
     const kept = [];
     for (const r of rows) {
-      if (kept.length >= want) break;
-      const dup = kept.some(k => Math.abs(k.energy_eh - r.energy_eh) * HARTREE_KCAL < 0.1 &&
-                                 rmsdHeavy(k.coords, r.coords, elements) < 0.25);
-      if (!dup) kept.push(r);
+      r.shape = shapeOf(r.coords, elements);
+      const same = kept.find(k => Math.abs(k.energy_eh - r.energy_eh) * HARTREE_KCAL < 0.05 &&
+                                  shapeDistance(k.shape, r.shape) < 0.05);
+      if (same) { same.degeneracy++; continue; }
+      if (kept.length >= want) continue;
+      r.degeneracy = 1;
+      kept.push(r);
     }
     const e0 = kept[0].energy_eh;
     const rel = kept.map(k => (k.energy_eh - e0) * HARTREE_KCAL);
-    const w = rel.map(x => Math.exp(-x / (KB_KCAL * T0)));
+    const w = rel.map((x, i) => kept[i].degeneracy * Math.exp(-x / (KB_KCAL * T0)));
     const z = w.reduce((a, b) => a + b, 0);
     return {
       computed_in: "browser",
@@ -267,7 +279,7 @@
         rel_energy_kcal_mol: +rel[i].toFixed(3), population: +(w[i] / z).toFixed(4),
         coords_A: Array.from({ length: elements.length }, (_, a) =>
           [k.coords[3 * a], k.coords[3 * a + 1], k.coords[3 * a + 2]]),
-        converged: k.converged, cycles: k.cycles, fmax_final_eV_A: null,
+        converged: k.converged, cycles: k.cycles, degeneracy: k.degeneracy, fmax_final_eV_A: null,
       })),
       counts: { generated: starts.length, relaxed: done, kept: kept.length },
       versions: { occjs: "0.9.7", engine: "OCC GFN2-xTB (WebAssembly)" },
@@ -275,7 +287,7 @@
       notes: [
         "Computed in your browser: the molecule never left this machine and no server did any chemistry.",
         "Starting geometries come from a force field, then every one is relaxed with GFN2-xTB including D4 dispersion, which is what decides the ranking.",
-        "Conformers closer than 0.1 kcal/mol and 0.25 Angstrom are treated as the same minimum and only one is kept.",
+        "Geometries agreeing within 0.05 kcal/mol and 0.05 Angstrom on the sorted heavy-atom distances are one minimum; copies are counted as its degeneracy and weighted accordingly, not listed again.",
         "This is the same method the server runs, through an independent WebAssembly implementation of GFN2-xTB (OCC), so small numerical differences from the native xtb build are expected.",
       ],
     };
