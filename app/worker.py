@@ -278,6 +278,8 @@ def main_dft(run_dir, job, t0, log, L, progress, fail):
     spearman = 1 - 6 * d2 / (n * (n * n - 1)) if n > 2 else None
     moved = sum(1 for c in confs if c["rank_change"] != 0)
     refine = {"engine": eng, "functional": fn, "basis": basis, "dispersion": disp, "geometry_method": src["method"],
+              "energy_level": f"{fn}{'-D3(BJ)' if disp else ''}/{basis} single point",
+              "geometry_level": f"{src['method']} optimised geometry (NOT re-optimised at DFT level)",
               "source_run_id": src["run_id"], "forms_refined": n, "forms_in_source": len(src["conformers"]),
               "spearman_rank_correlation": spearman, "forms_whose_rank_changed": moved,
               "same_best_form": confs[0]["xtb_rank"] == 0,

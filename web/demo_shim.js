@@ -1,6 +1,15 @@
 /* Demo mode: serves PRECOMPUTED results (captured from a real run of the server) through the same API paths. */
 (function () {
   const D = window.ATOMIC_DEMO; if (!D) return;
+  // Persistent notice: this page replays results precomputed with GFN2-xTB, it does not compute anything.
+  const bar = () => {
+    if (document.getElementById("demo-banner")) return;
+    const b = document.createElement("div"); b.id = "demo-banner";
+    b.style.cssText = "position:sticky;top:0;z-index:9999;background:#fff3cd;color:#664d03;border-bottom:1px solid #e0c36a;padding:6px 12px;font:13px/1.4 system-ui,sans-serif;text-align:center";
+    b.textContent = "DÉMO : résultats PRÉCALCULÉS (GFN2-xTB) sur des molécules d'exemple, aucun calcul n'est lancé dans cette page. Pour calculer vos propres molécules : ./start.sh (serveur complet) ou local.html (calcul réel dans le navigateur).";
+    document.body.prepend(b);
+  };
+  if (document.body) bar(); else document.addEventListener("DOMContentLoaded", bar);
   const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
   const NO = () => J({ detail: "Demo mode: this action needs the live server (./start.sh)." }, 403);
   const OOS = [[/pka|acidity|protonat/i, "pka"], [/dock|binding|affinity|protein|ligand/i, "dock"], [/reaction|barrier|transition|mechanism/i, "reaction"], [/solub|solvation|logp|toxic/i, "solub"], [/\bnmr\b|\buv\b|excited/i, "nmr"]];

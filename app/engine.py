@@ -139,18 +139,35 @@ def harmonic_analysis(symbols, coords_A, method, charge, uhf, delta_A=0.005, sol
     H = 0.5 * (H + H.T)
     m = np.repeat([ATOMIC_MASS[int(z)] for z in numbers], 3)
     Hm = H / np.sqrt(np.outer(m, m))
-    w2, V = np.linalg.eigh(Hm)
     # sqrt(Eh/(u Bohr^2)) = 5140.4871 cm^-1 ; our Hessian is per Angstrom^2, so scale by sqrt(BOHR^2)=BOHR
     factor = 5140.4871 * BOHR
+    # Translations and rotations are projected out explicitly (mass-weighted Cartesian space) BEFORE the
+    # diagonalisation, so a genuine low-frequency vibration is never discarded by mistake and the 5/6 rigid
+    # modes do not contaminate the spectrum (the Hessian is only approximately invariant at a numerical minimum).
+    masses = m[::3]
+    com = np.average(x0, axis=0, weights=masses)
+    xc = x0 - com
+    rigid = []
+    for k in range(3):
+        t = np.zeros((n, 3))
+        t[:, k] = np.sqrt(masses)
+        rigid.append(t.reshape(-1))
+        e = np.zeros(3)
+        e[k] = 1.0
+        rigid.append((np.cross(e, xc) * np.sqrt(masses)[:, None]).reshape(-1))
+    U_r, S_r, _ = np.linalg.svd(np.array(rigid).T, full_matrices=False)
+    sx = np.linalg.svd(xc, compute_uv=False)
+    linear = n > 1 and sx[1] < 1e-3 * sx[0]  # tolerance absorbs a near-linear optimised geometry (e.g. CO2)
+    n_rigid = 3 if n == 1 else (5 if linear else 6)
+    D = U_r[:, :n_rigid]
+    # orthonormal basis of the internal-motion subspace
+    Qfull, _ = np.linalg.qr(np.hstack([D, np.eye(3 * n)]))
+    Q = Qfull[:, D.shape[1]:3 * n]
+    w2, Uq = np.linalg.eigh(Q.T @ Hm @ Q)
+    V = Q @ Uq
     freq = np.sign(w2) * np.sqrt(np.abs(w2)) * factor
-    # remove translations/rotations: the 6 (5 if linear) modes of smallest |freq|
-    xc = x0 - np.average(x0, axis=0, weights=m[::3])
-    inertia_rank = np.linalg.matrix_rank(xc, tol=1e-6)
-    n_tr = 5 if inertia_rank <= 1 else 6
-    order = np.argsort(np.abs(freq))
-    keep = np.sort(order[n_tr:])
     modes, freqs, ints = [], [], []
-    for idx in keep:
+    for idx in range(V.shape[1]):
         q = V[:, idx]
         disp = (q / np.sqrt(m)).reshape(n, 3)
         disp = disp / np.max(np.linalg.norm(disp, axis=1))
@@ -168,7 +185,7 @@ def harmonic_analysis(symbols, coords_A, method, charge, uhf, delta_A=0.005, sol
         "relative_intensity": [i / imax for i in ints],
         "modes_displacement": modes,
         "n_imaginary": int(sum(1 for f in freqs if f < -20)),
-        "method_note": "Harmonic, unscaled, finite-difference Hessian of analytic xTB gradients "
+        "method_note": "Harmonic, unscaled, finite-difference Hessian of analytic xTB gradients, translations and rotations projected out "
                        f"(step {delta_A} A). Intensities are relative (dipole derivatives, arbitrary scale).",
     }
 
