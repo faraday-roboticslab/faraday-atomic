@@ -82,6 +82,7 @@
     return {
       ok: wasm, wasm, threads: typeof SharedArrayBuffer !== "undefined",
       workers: typeof Worker !== "undefined", cores: navigator.hardwareConcurrency || 1,
+      lanes: poolSize(99),
       note: wasm ? null : "This browser has no WebAssembly, so nothing can be computed locally.",
     };
   }
@@ -372,21 +373,23 @@ onmessage = async (event) => {
       .sort((a, b) => a.energy_eh - b.energy_eh);
     if (!rows.length) throw new Error("GFN2-xTB did not converge on any geometry.");
     // Distinct minima only. Geometries that agree in energy and in shape are the same minimum
-    // reached from different starting points, including mirror images; they are counted, not listed,
-    // because a degenerate copy that gets its own row double counts its Boltzmann weight.
+    // reached from different starting points, including mirror images, so they are counted rather
+    // than listed again. The count is reported but never weighted with: how many starting
+    // geometries happen to fall into a basin is a property of the sampler, not of the molecule, and
+    // using it moved aspirin's lowest conformer between 78 and 92 percent on identical energies.
     const kept = [];
     for (const r of rows) {
       r.shape = shapeOf(r.coords, elements);
       const same = kept.find(k => Math.abs(k.energy_eh - r.energy_eh) * HARTREE_KCAL < 0.05 &&
                                   shapeDistance(k.shape, r.shape) < 0.05);
-      if (same) { same.degeneracy++; continue; }
+      if (same) { same.found++; continue; }
       if (kept.length >= want) continue;
-      r.degeneracy = 1;
+      r.found = 1;
       kept.push(r);
     }
     const e0 = kept[0].energy_eh;
     const rel = kept.map(k => (k.energy_eh - e0) * HARTREE_KCAL);
-    const w = rel.map((x, i) => kept[i].degeneracy * Math.exp(-x / (KB_KCAL * T0)));
+    const w = rel.map(x => Math.exp(-x / (KB_KCAL * T0)));
     const z = w.reduce((a, b) => a + b, 0);
     return {
       computed_in: "browser",
@@ -400,7 +403,7 @@ onmessage = async (event) => {
         rel_energy_kcal_mol: +rel[i].toFixed(3), population: +(w[i] / z).toFixed(4),
         coords_A: Array.from({ length: elements.length }, (_, a) =>
           [k.coords[3 * a], k.coords[3 * a + 1], k.coords[3 * a + 2]]),
-        converged: k.converged, cycles: k.cycles, degeneracy: k.degeneracy, fmax_final_eV_A: null,
+        converged: k.converged, cycles: k.cycles, times_found: k.found, fmax_final_eV_A: null,
       })),
       counts: { generated: starts.length, relaxed: done, kept: kept.length },
       versions: { occjs: "0.9.7", engine: "OCC GFN2-xTB (WebAssembly)" },
@@ -408,7 +411,7 @@ onmessage = async (event) => {
       notes: [
         "Computed in your browser: the molecule never left this machine and no server did any chemistry.",
         "Starting geometries come from a force field, then every one is relaxed with GFN2-xTB including D4 dispersion, which is what decides the ranking.",
-        "Geometries agreeing within 0.05 kcal/mol and 0.05 Angstrom on the sorted heavy-atom distances are one minimum; copies are counted as its degeneracy and weighted accordingly, not listed again.",
+        "Geometries agreeing within 0.05 kcal/mol and 0.05 Angstrom on the sorted heavy-atom distances are one minimum. How many starting geometries reached it is shown, but the populations come from the energies alone: a basin's share of the starting points says something about the sampler, not about the molecule.",
         "This is the same method the server runs, through an independent WebAssembly implementation of GFN2-xTB (OCC). Checked against the native build: ethanol agrees to six decimals (-11.394339 Eh both), and on aspirin this page found a conformer 0.5 kcal/mol below the server's.",
         "The starting geometries come from OpenChemLib rather than the server's ETKDG, which is the one real difference in the chemistry: where the lowest conformer needs an intramolecular hydrogen bond, this page can land one to two kcal/mol above the server. Everything downhill from the starting points is identical physics.",
       ],
