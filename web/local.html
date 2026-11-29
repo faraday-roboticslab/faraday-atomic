@@ -138,10 +138,21 @@
       </div>`;
     document.querySelectorAll("#tbl tr[data-i]").forEach(r => r.onclick = () => show(res, +r.dataset.i));
     show(res, 0);
-    $("dl").onclick = () => {
-      const blob = new Blob([res.conformers.map((_, i) => xyz(res, i)).join("\n")], { type: "chemical/x-xyz" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    $("dl").onclick = async () => {
+      const text = res.conformers.map((_, i) => xyz(res, i)).join("\n");
+      // Inside a published artifact a plain download link does nothing: handing the viewer a file
+      // goes through the host, which asks them first. Everywhere else the link is the way.
+      const host = window.claude && typeof window.claude.use === "function"
+        ? await window.claude.use("downloads").catch(() => null) : null;
+      if (host) {
+        try { await host.save({ filename: "conformers.xyz", data: text }); }
+        catch (error) { $("prog").textContent = `The file was not saved: ${error.message || error}`; }
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "chemical/x-xyz" }));
       a.download = "conformers.xyz"; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(a.href);
     };
   }
 
