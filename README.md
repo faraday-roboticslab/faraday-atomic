@@ -24,6 +24,36 @@ against experiment. Imported files are read as data and never executed.
 The release notes below record what was validated against experimental values, and which bugs that validation
 caught. They are the honest record of the project, not a changelog of features.
 
+## Zero-cost version, with no server at all
+
+`web/local.html` is a standalone page that computes GFN2-xTB **in the tab**, with no backend anywhere:
+occjs, an independent C++17 implementation of GFN2 compiled to WebAssembly, plus RDKit and OpenChemLib,
+all fetched from a public CDN and cached by the browser. The molecule never leaves the machine.
+
+It does conformer search with Boltzmann populations, a 3D viewer, XYZ export, and the ADME-Tox descriptors.
+Everything else refuses with a reason and points at `./start.sh`.
+
+Measured against the native build on the same molecules:
+
+| | browser (occjs/WASM) | native (tblite) |
+|---|---|---|
+| ethanol, lowest | -11.394339 Eh | -11.394339 Eh |
+| aspirin, lowest | -39.631858 Eh | -39.631029 Eh |
+| propane-1,3-diol, lowest | -18.616869 Eh | -18.619282 Eh |
+| caffeine, log S (ESOL) | -0.87 | -0.87 (experiment -0.88) |
+
+The physics is the same once a starting geometry exists. The one real difference is where those come from:
+OpenChemLib's torsion generator rather than the server's ETKDG, so where the lowest conformer needs an
+intramolecular hydrogen bond the page can land one to two kcal/mol high, as propane-1,3-diol shows. Aspirin
+went the other way and found a conformer 0.5 kcal/mol below the server's.
+
+Wall time, one thread, engine already cached: ethanol 1.9 s, propane-1,3-diol 10 s, aspirin 82 s for the full
+ensemble. Several engine instances in Web Workers is the next step there.
+
+Serving it costs nothing: push it to GitHub Pages (`.github/workflows/pages.yml` does this on every push to
+`main`, once Pages is set to deploy from GitHub Actions), or open the file locally with
+`python -m http.server --directory web 8080`.
+
 ## Quick start
 
 ```bash
