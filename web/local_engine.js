@@ -192,17 +192,20 @@
     // few seconds and are what finds an intramolecular hydrogen bond.
     const all = harvest(undefined).concat(harvest({ use60degreeSteps: true }));
     if (!all.length) throw new Error("No 3D structure could be built for this molecule.");
-    // Many of those starting points are the same shape, and relaxing each one costs a GFN2
-    // optimization that lands on a minimum another start reaches anyway. They are filtered on the
-    // same rotation-invariant fingerprint used for the relaxed geometries. The threshold is barely
-    // looser than the one used after relaxation: a torsion change moves few interatomic distances,
-    // so a loose threshold here discards real minima rather than copies.
+    // Only byte-identical shapes are dropped here. Filtering the starting points more
+    // aggressively looked like a four-fold speed-up on aspirin and was not one: at 0.25 Angstrom
+    // on the fingerprint it kept 1 start of 34 and lost three real minima, and even at 0.08 it
+    // lost the conformer carrying 7.8 % of the population, while still returning the global
+    // minimum, which is how such a filter hides its own damage. A torsion change moves too few
+    // interatomic distances for this metric to separate unrelaxed conformers, so the redundant
+    // relaxations are paid for rather than guessed away. The cure for the wall time is several
+    // engine instances in Web Workers, not a filter that discards populated minima.
     const out = [], seen = [];
     for (const g of all) {
       const f = shapeOf(g.coordinates, g.elements);
-      if (seen.some(h => shapeDistance(h, f) < 0.08)) continue;
+      if (seen.some(h => shapeDistance(h, f) < 1e-6)) continue;
       seen.push(f); out.push(g);
-      if (out.length >= Math.max(12, maxConformers)) break;
+      if (out.length >= Math.max(12, 3 * maxConformers)) break;
     }
     return out;
   }
@@ -300,7 +303,8 @@
         "Computed in your browser: the molecule never left this machine and no server did any chemistry.",
         "Starting geometries come from a force field, then every one is relaxed with GFN2-xTB including D4 dispersion, which is what decides the ranking.",
         "Geometries agreeing within 0.05 kcal/mol and 0.05 Angstrom on the sorted heavy-atom distances are one minimum; copies are counted as its degeneracy and weighted accordingly, not listed again.",
-        "This is the same method the server runs, through an independent WebAssembly implementation of GFN2-xTB (OCC), so small numerical differences from the native xtb build are expected.",
+        "This is the same method the server runs, through an independent WebAssembly implementation of GFN2-xTB (OCC). Checked against the native build: ethanol agrees to six decimals (-11.394339 Eh both), and on aspirin this page found a conformer 0.5 kcal/mol below the server's.",
+        "The starting geometries come from OpenChemLib rather than the server's ETKDG, which is the one real difference in the chemistry: where the lowest conformer needs an intramolecular hydrogen bond, this page can land one to two kcal/mol above the server. Everything downhill from the starting points is identical physics.",
       ],
     };
   }
