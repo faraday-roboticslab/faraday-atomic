@@ -12,9 +12,23 @@
 (function () {
   "use strict";
 
-  const OCC = "https://unpkg.com/@peterspackman/occjs@0.9.7/dist";
-  const OCL = "https://unpkg.com/openchemlib@9.26.0/dist/openchemlib.js";
-  const RDKIT_JS = "https://unpkg.com/@rdkit/rdkit@2026.9.3/dist/RDKit_minimal.js";
+  // Where the engine's own files come from. A published artifact may load scripts from a CDN but
+  // its sandbox blocks fetch to any other host, and a WebAssembly binary arrives by fetch, so a
+  // build that ships the engine beside the page sets window.ATOMIC_ASSETS to its folder. Resolved
+  // against the page here because a module Worker is created from a blob and has no base URL of
+  // its own, so a relative path would not resolve inside it.
+  const BASE = window.ATOMIC_ASSETS
+    ? new URL(window.ATOMIC_ASSETS, location.href).href.replace(/\/+$/, "") : null;
+  const OCC = BASE ? `${BASE}/occjs` : "https://unpkg.com/@peterspackman/occjs@0.9.7/dist";
+  // The artifact host refuses a file over 20 MiB and the engine's binary is 24.5 MB, so the
+  // shipped build splits it and the pieces are joined back here before Emscripten sees them.
+  // That host also serves only known extensions, which is why the pieces and the basis-set data
+  // are named .wasm: the bytes are read with fetch, so the content type they are served as
+  // does not matter, but a name it refuses to serve would not reach the page at all.
+  const WASM_PARTS = window.ATOMIC_WASM_PARTS || 0;
+  const DATA_PATH = WASM_PARTS ? `${"" }${BASE}/occjs/occjs.data.wasm` : null;
+  const OCL = BASE ? `${BASE}/openchemlib.js` : "https://unpkg.com/openchemlib@9.26.0/dist/openchemlib.js";
+  const RDKIT_JS = BASE ? `${BASE}/RDKit_minimal.js` : "https://unpkg.com/@rdkit/rdkit@2026.9.3/dist/RDKit_minimal.js";
   const ANGSTROM_PER_BOHR = 0.529177210903;
   const HARTREE_KCAL = 627.509474;
   const ELEMENTS = ["n","H","He","Li","Be","B","C","N","O","F","Ne","Na","Mg","Al","Si","P","S","Cl","Ar","K","Ca",
@@ -31,12 +45,33 @@
   }
   const progress = message => say("loading", message, 0.02);
 
+  /**
+   * The engine's WebAssembly binary, reassembled from the pieces shipped beside the page.
+   * Returns null when it is served whole, in which case Emscripten fetches it itself.
+   */
+  async function wasmBinary() {
+    if (!WASM_PARTS) return null;
+    const pieces = [];
+    for (let i = 0; i < WASM_PARTS; i++) {
+      const res = await fetch(`${OCC}/occjs.part${i}.wasm`);
+      if (!res.ok) throw new Error(`the engine could not be loaded (part ${i + 1}: ${res.status}).`);
+      pieces.push(new Uint8Array(await res.arrayBuffer()));
+    }
+    const out = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of pieces) { out.set(p, at); at += p.length; }
+    return out;
+  }
+
   /** occjs, loaded once, quiet and single-threaded, with its wasm and data fetched from OCC. */
   async function occ() {
     if (!L.occ) L.occ = (async () => {
       progress("Loading the GFN2 engine, about 34 MB on first visit.");
       const mod = await import(/* webpackIgnore: true */ `${OCC}/index.browser.js`);
-      const m = await mod.loadOCC({ wasmPath: `${OCC}/occjs.wasm`, dataPath: `${OCC}/occjs.data` });
+      const binary = await wasmBinary();
+      const m = await mod.loadOCC({ wasmPath: `${OCC}/occjs.wasm`,
+                                    dataPath: DATA_PATH || `${OCC}/occjs.data`,
+                                    env: binary ? { wasmBinary: binary } : {} });
       m.setLogLevel(6);          // below 6 prints the whole SCF trace for every displacement
       m.setNumThreads(1);        // occ gates threads on SharedArrayBuffer, absent without COOP/COEP
       return m;
@@ -257,7 +292,10 @@
   function workerSource() {
     return `
 const OCC = ${JSON.stringify(OCC)};
+const WASM_PARTS = ${WASM_PARTS};
+const DATA_PATH = ${JSON.stringify(DATA_PATH)};
 const ANGSTROM_PER_BOHR = ${ANGSTROM_PER_BOHR};
+${wasmBinary.toString()}
 ${scope.toString()}
 ${withScope.toString()}
 ${atomicNumbersOf.toString()}
@@ -267,7 +305,10 @@ let ready = null;
 async function engine() {
   ready ??= (async () => {
     const mod = await import(OCC + "/index.browser.js");
-    const m = await mod.loadOCC({ wasmPath: OCC + "/occjs.wasm", dataPath: OCC + "/occjs.data" });
+    const binary = await wasmBinary();
+    const m = await mod.loadOCC({ wasmPath: OCC + "/occjs.wasm",
+                                  dataPath: DATA_PATH || OCC + "/occjs.data",
+                                  env: binary ? { wasmBinary: binary } : {} });
     m.setLogLevel(6);
     m.setNumThreads(1);
     return m;

@@ -165,8 +165,8 @@
         let info;
         try { info = await describe(e); } catch (error) {
           items.push({ molecule_id: molId, name: e.name || e.smiles, format: "smiles",
-                       input_status: "error", info: null, status: "refused",
-                       reason: String(error.message || error), run: null });
+                       input_status: "error", info: { name: e.name || e.smiles, issues: [] },
+                       status: "blocked", block_reason: String(error.message || error), run: null });
           continue;
         }
         S.molecules[molId] = { id: molId, name: info.name, info, format: "smiles" };
@@ -177,17 +177,24 @@
           items.push({ molecule_id: molId, name: info.name, format: "smiles", input_status: "ok",
                        info, status: "done", run });
         } catch (error) {
+          // "blocked" is the word the interface counts, filters and explains; a status of its own
+          // would be silently dropped from every count and the failure would read as nothing at all.
           items.push({ molecule_id: molId, name: info.name, format: "smiles", input_status: "ok",
-                       info, status: "failed", reason: String(error.message || error), run: null });
+                       info, status: "blocked", block_reason: String(error.message || error), run: null });
         }
       }
       const done = items.filter(i => i.status === "done").length;
+      const blocked = items.length - done;
       const batch = { id: bid, question: body.question || "", plan: { workflow: "conformer_search", config: CONFIG },
         source: "browser", is_example: false, created: now(),
-        counts: { total: items.length, done, failed: items.length - done },
+        counts: { total: items.length, pending: 0, running: 0, done, blocked, cancelled: 0 },
         molecules: items,
-        answer: { headline: `${done} molécule(s) sur ${items.length} terminée(s) dans votre navigateur.`,
-                  details: ["Les formes sont classées à l'intérieur de chaque molécule ; les énergies totales de molécules différentes ne sont jamais comparées."],
+        answer: { headline: done
+                    ? `${done} molécule(s) sur ${items.length} terminée(s) dans votre navigateur.`
+                    : `Aucune molécule n'a pu être calculée. ${items[0] && items[0].block_reason || ""}`,
+                  details: done
+                    ? ["Les formes sont classées à l'intérieur de chaque molécule ; les énergies totales de molécules différentes ne sont jamais comparées."]
+                    : ["Le moteur n'a pas pu démarrer. Si cette page est ouverte comme artefact, son bac à sable interdit de télécharger le moteur depuis un CDN ; ouvrez la version web du dépôt."],
                   caveats: [] },
         live_browser: true };
       S.batches[bid] = batch;
