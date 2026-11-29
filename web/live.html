@@ -853,8 +853,103 @@ onmessage = async (event) => {
     } finally { mol.delete(); }
   }
 
+  /**
+   * Largest eigenvector of a symmetric 4x4, by cyclic Jacobi rotations.
+   * Used only by the superposition below, where the matrix is Horn's key matrix.
+   */
+  function largestEigenvector(A) {
+    const a = A.map(r => r.slice());
+    let V = [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+    for (let sweep = 0; sweep < 64; sweep++) {
+      let off = 0;
+      for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) off += a[p][q] * a[p][q];
+      if (off < 1e-20) break;
+      for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) {
+        if (Math.abs(a[p][q]) < 1e-18) continue;
+        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        const c = 1 / Math.sqrt(t * t + 1), s2 = t * c;
+        for (let k = 0; k < 4; k++) {
+          const akp = a[k][p], akq = a[k][q];
+          a[k][p] = c * akp - s2 * akq; a[k][q] = s2 * akp + c * akq;
+        }
+        for (let k = 0; k < 4; k++) {
+          const apk = a[p][k], aqk = a[q][k];
+          a[p][k] = c * apk - s2 * aqk; a[q][k] = s2 * apk + c * aqk;
+        }
+        for (let k = 0; k < 4; k++) {
+          const vkp = V[k][p], vkq = V[k][q];
+          V[k][p] = c * vkp - s2 * vkq; V[k][q] = s2 * vkp + c * vkq;
+        }
+      }
+    }
+    let best = 0;
+    for (let i = 1; i < 4; i++) if (a[i][i] > a[best][best]) best = i;
+    return [V[0][best], V[1][best], V[2][best], V[3][best]];
+  }
+
+  /**
+   * Superpose every conformer on the first one: Horn's quaternion solution of the Kabsch problem,
+   * fitted on the heavy atoms and applied to all of them. Without this the viewer would be
+   * overlaying conformers in whatever orientation each optimization happened to leave them in.
+   */
+  function superpose(conformers, elements) {
+    const heavy = [];
+    for (let i = 0; i < elements.length; i++) if (elements[i] !== "H") heavy.push(i);
+    const fit = heavy.length >= 3 ? heavy : elements.map((_, i) => i);
+    const centre = xyz => {
+      const c = [0, 0, 0];
+      for (const i of fit) for (let k = 0; k < 3; k++) c[k] += xyz[i][k];
+      return c.map(v => v / fit.length);
+    };
+    const ref = conformers[0].map(p => p.slice());
+    const rc = centre(ref);
+    ref.forEach(p => { p[0] -= rc[0]; p[1] -= rc[1]; p[2] -= rc[2]; });
+
+    return conformers.map((raw, index) => {
+      if (index === 0) return ref.map(p => p.map(v => +v.toFixed(6)));
+      const mob = raw.map(p => p.slice());
+      const mc = centre(mob);
+      mob.forEach(p => { p[0] -= mc[0]; p[1] -= mc[1]; p[2] -= mc[2]; });
+      let xx = 0, xy = 0, xz = 0, yx = 0, yy = 0, yz = 0, zx = 0, zy = 0, zz = 0;
+      for (const i of fit) {
+        const m = mob[i], r = ref[i];
+        xx += m[0] * r[0]; xy += m[0] * r[1]; xz += m[0] * r[2];
+        yx += m[1] * r[0]; yy += m[1] * r[1]; yz += m[1] * r[2];
+        zx += m[2] * r[0]; zy += m[2] * r[1]; zz += m[2] * r[2];
+      }
+      const q = largestEigenvector([
+        [xx + yy + zz, yz - zy,      zx - xz,      xy - yx],
+        [yz - zy,      xx - yy - zz, xy + yx,      zx + xz],
+        [zx - xz,      xy + yx,     -xx + yy - zz, yz + zy],
+        [xy - yx,      zx + xz,      yz + zy,     -xx - yy + zz],
+      ]);
+      const [w, x, y, z] = q;
+      const R = [
+        [w*w + x*x - y*y - z*z, 2*(x*y - w*z),         2*(x*z + w*y)],
+        [2*(x*y + w*z),         w*w - x*x + y*y - z*z, 2*(y*z - w*x)],
+        [2*(x*z - w*y),         2*(y*z + w*x),         w*w - x*x - y*y + z*z],
+      ];
+      return mob.map(p => [
+        +(R[0][0]*p[0] + R[0][1]*p[1] + R[0][2]*p[2]).toFixed(6),
+        +(R[1][0]*p[0] + R[1][1]*p[1] + R[1][2]*p[2]).toFixed(6),
+        +(R[2][0]*p[0] + R[2][1]*p[1] + R[2][2]*p[2]).toFixed(6),
+      ]);
+    });
+  }
+
+  /** Heavy-atom RMSD between two superposed geometries, in Angstrom. */
+  function rmsdAfterFit(a, b, elements) {
+    const heavy = [];
+    for (let i = 0; i < elements.length; i++) if (elements[i] !== "H") heavy.push(i);
+    const idx = heavy.length ? heavy : elements.map((_, i) => i);
+    let s = 0;
+    for (const i of idx) s += (a[i][0]-b[i][0])**2 + (a[i][1]-b[i][1])**2 + (a[i][2]-b[i][2])**2;
+    return Math.sqrt(s / idx.length);
+  }
+
   window.AtomicLocal = {
-    capabilities, conformerSearch, vibrations, adme, describe,
+    capabilities, conformerSearch, vibrations, adme, describe, superpose, rmsdAfterFit,
     onProgress: f => listeners.push(f),
     /** What the browser can and cannot do, for the interface to grey out the rest honestly. */
     supported: ["conformer_search", "adme"],
@@ -1053,7 +1148,16 @@ onmessage = async (event) => {
     if ((g = path.match(/^\/api\/molecules\/([^/]+)$/))) return S.molecules[g[1]] ? J(S.molecules[g[1]]) : J({ detail: "not found" }, 404);
     if ((g = path.match(/^\/api\/runs\/([^/]+)$/)) && m === "GET") return S.runs[g[1]] ? J(S.runs[g[1]]) : J({ detail: "not found" }, 404);
     if ((g = path.match(/^\/api\/runs\/([^/]+)\/files$/))) return J([]);
-    if ((g = path.match(/^\/api\/runs\/([^/]+)\/aligned$/))) return NEEDS_SERVER("Superposing forms");
+    if ((g = path.match(/^\/api\/runs\/([^/]+)\/aligned$/))) {
+      const run = S.runs[g[1]];
+      if (!run) return J({ detail: "not found" }, 404);
+      const elements = run.result.symbols;
+      const fitted = A.superpose(run.result.conformers.map(c => c.coords_A), elements);
+      return J({ conformers: fitted.map((coords_A, i) => ({
+        id: run.result.conformers[i].id, coords_A,
+        heavy_atom_rmsd_to_best_A: i === 0 ? 0 : +A.rmsdAfterFit(fitted[0], coords_A, elements).toFixed(3),
+      })) });
+    }
 
     if ((g = path.match(/^\/api\/runs\/([^/]+)\/job\/adme$/)) && m === "POST") {
       const run = S.runs[g[1]];

@@ -188,7 +188,16 @@
     if ((g = path.match(/^\/api\/molecules\/([^/]+)$/))) return S.molecules[g[1]] ? J(S.molecules[g[1]]) : J({ detail: "not found" }, 404);
     if ((g = path.match(/^\/api\/runs\/([^/]+)$/)) && m === "GET") return S.runs[g[1]] ? J(S.runs[g[1]]) : J({ detail: "not found" }, 404);
     if ((g = path.match(/^\/api\/runs\/([^/]+)\/files$/))) return J([]);
-    if ((g = path.match(/^\/api\/runs\/([^/]+)\/aligned$/))) return NEEDS_SERVER("Superposing forms");
+    if ((g = path.match(/^\/api\/runs\/([^/]+)\/aligned$/))) {
+      const run = S.runs[g[1]];
+      if (!run) return J({ detail: "not found" }, 404);
+      const elements = run.result.symbols;
+      const fitted = A.superpose(run.result.conformers.map(c => c.coords_A), elements);
+      return J({ conformers: fitted.map((coords_A, i) => ({
+        id: run.result.conformers[i].id, coords_A,
+        heavy_atom_rmsd_to_best_A: i === 0 ? 0 : +A.rmsdAfterFit(fitted[0], coords_A, elements).toFixed(3),
+      })) });
+    }
 
     if ((g = path.match(/^\/api\/runs\/([^/]+)\/job\/adme$/)) && m === "POST") {
       const run = S.runs[g[1]];
