@@ -21,7 +21,12 @@
   const T0 = 298.15;
 
   const L = {};
-  let progress = () => {};
+  const listeners = [];
+  /** Tells the page where the run has got to. A thrown listener must not stop the chemistry. */
+  function say(stage, message, fraction) {
+    for (const f of listeners) { try { f({ stage, message, fraction }); } catch {} }
+  }
+  const progress = message => say("loading", message, 0.02);
 
   /** occjs, loaded once, quiet and single-threaded, with its wasm and data fetched from OCC. */
   async function occ() {
