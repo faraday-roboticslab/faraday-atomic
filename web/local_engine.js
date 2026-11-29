@@ -74,14 +74,13 @@
     gen.initializeConformers(mol);
     const out = [];
     for (let i = 0; i < maxConformers; i++) {
-      const c = gen.getNextConformer();
-      if (!c) break;
-      const m = mol.getCompactCopy();
-      c.toMolecule(m);
+      // getNextConformerAsMolecule returns a Molecule already carrying the new coordinates.
+      const m = gen.getNextConformerAsMolecule();
+      if (!m) break;
       const n = m.getAllAtoms(), coords = new Float64Array(3 * n), elements = [];
       for (let a = 0; a < n; a++) {
         coords[3 * a] = m.getAtomX(a); coords[3 * a + 1] = m.getAtomY(a); coords[3 * a + 2] = m.getAtomZ(a);
-        elements.push(O.Molecule.cAtomLabel[m.getAtomicNo(a)]);
+        elements.push(m.getAtomLabel(a));
       }
       out.push({ elements, coordinates: coords });
     }
