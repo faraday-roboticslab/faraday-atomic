@@ -163,8 +163,8 @@
     const mol = O.Molecule.fromSmiles(smiles);
     mol.addImplicitHydrogens();
 
-    const harvest = (options) => {
-      const gen = new O.ConformerGenerator(Date.now() & 0xffff);
+    const harvest = (options, seed) => {
+      const gen = new O.ConformerGenerator(seed);
       if (!gen.initializeConformers(mol, options)) return [];
       const got = [];
       for (let i = 0; i < maxConformers; i++) {
@@ -186,11 +186,17 @@
       return got;
     };
 
-    // Both strategies are used and their results merged: the torsion database knows the
-    // populated rotamers of heavy-atom bonds, while uniform 60 degree steps also turn the
-    // hydroxyl and amine hydrogens the database leaves alone. More starting points cost a
-    // few seconds and are what finds an intramolecular hydrogen bond.
-    const all = harvest(undefined).concat(harvest({ use60degreeSteps: true }));
+    // Three samplings are merged, because each misses what the others find. The torsion database
+    // knows the populated rotamers of bonds between heavy atoms; uniform 60 degree steps also turn
+    // the hydroxyl and amine hydrogens the database leaves alone, which is what an intramolecular
+    // hydrogen bond needs; and a systematic pass enumerates combinations a random walk skips.
+    // Coverage is what closes the gap to the server's ETKDG, and with the worker pool below it is
+    // nearly free: the geometries are relaxed in parallel.
+    const SEED = 20260101;
+    const all = harvest(undefined, SEED)
+      .concat(harvest({ use60degreeSteps: true }, SEED + 1))
+      .concat(harvest({ strategy: O.ConformerGenerator.STRATEGY_LIKELY_SYSTEMATIC,
+                        use60degreeSteps: true }, SEED + 2));
     if (!all.length) throw new Error("No 3D structure could be built for this molecule.");
     // Only byte-identical shapes are dropped here. Filtering the starting points more
     // aggressively looked like a four-fold speed-up on aspirin and was not one: at 0.25 Angstrom
@@ -237,6 +243,110 @@
   }
 
   /**
+   * One occjs instance per Web Worker, so the relaxations run on several cores at once.
+   *
+   * The worker source is built from the very functions the main thread uses, stringified, so there
+   * is one implementation of the chemistry and it cannot drift between the two paths. The worker is
+   * a module loaded from a blob, which has no base URL of its own, which is why occjs is imported
+   * by absolute URL rather than through an import map: a module worker does not see the document's.
+   */
+  function workerSource() {
+    return `
+const OCC = ${JSON.stringify(OCC)};
+const ANGSTROM_PER_BOHR = ${ANGSTROM_PER_BOHR};
+${scope.toString()}
+${withScope.toString()}
+${atomicNumbersOf.toString()}
+${buildMolecule.toString()}
+${relax.toString()}
+let ready = null;
+async function engine() {
+  ready ??= (async () => {
+    const mod = await import(OCC + "/index.browser.js");
+    const m = await mod.loadOCC({ wasmPath: OCC + "/occjs.wasm", dataPath: OCC + "/occjs.data" });
+    m.setLogLevel(6);
+    m.setNumThreads(1);
+    return m;
+  })();
+  return ready;
+}
+onmessage = async (event) => {
+  const { id, elements, coordinates, charge, unpaired, maxCycles } = event.data;
+  try {
+    const m = await engine();
+    const r = relax(m, elements, new Float64Array(coordinates), charge, unpaired, maxCycles);
+    postMessage({ id, ok: true, coordinates: r.coordinates, energy: r.energy,
+                  cycles: r.cycles, converged: r.converged }, [r.coordinates.buffer]);
+  } catch (error) {
+    postMessage({ id, ok: false, error: String(error && error.message || error) });
+  }
+};
+`;
+  }
+
+  /** How many engine instances to run at once. Each one holds about 100 MB, so this stays modest. */
+  function poolSize(jobs) {
+    if (typeof Worker === "undefined") return 0;
+    const cores = navigator.hardwareConcurrency || 2;
+    const memory = navigator.deviceMemory;            // GB, where the browser reports it
+    let n = Math.min(4, Math.max(1, cores - 1), jobs);
+    if (typeof memory === "number" && memory < 4) n = Math.min(n, 2);
+    return n;
+  }
+
+  /**
+   * Relax every starting geometry, in parallel where Workers are available.
+   *
+   * A geometry that fails is dropped, never substituted: one bad embedding must not cost the
+   * others, and a missing minimum is reported as a smaller ensemble rather than filled in.
+   */
+  async function relaxAll(starts, elements, charge, unpaired, onDone) {
+    const n = poolSize(starts.length);
+    if (n === 0) {
+      const out = [];
+      const m = await occ();
+      for (let i = 0; i < starts.length; i++) {
+        try { out.push(relax(m, elements, starts[i].coordinates, charge, unpaired, 300)); }
+        catch (error) { console.warn(`geometry ${i + 1} failed: ${error.message}`); }
+        onDone(out.length, starts.length);
+        await new Promise(r => setTimeout(r, 0));     // lets the page repaint between geometries
+      }
+      return out;
+    }
+
+    const url = URL.createObjectURL(new Blob([workerSource()], { type: "text/javascript" }));
+    const workers = Array.from({ length: n }, () => new Worker(url, { type: "module" }));
+    URL.revokeObjectURL(url);                          // the workers already hold it
+    const queue = starts.map((g, i) => ({ i, g }));
+    const out = [];
+    let done = 0;
+    try {
+      await Promise.all(workers.map(w => new Promise((resolve, reject) => {
+        const next = () => {
+          const job = queue.shift();
+          if (!job) { resolve(); return; }
+          const coords = job.g.coordinates.slice();    // transferred, so the original is kept intact
+          w.postMessage({ id: job.i, elements, coordinates: coords.buffer,
+                          charge, unpaired, maxCycles: 300 }, [coords.buffer]);
+        };
+        w.onmessage = (event) => {
+          const r = event.data;
+          if (r.ok) out.push({ coordinates: new Float64Array(r.coordinates), energy: r.energy,
+                               cycles: r.cycles, converged: r.converged });
+          else console.warn(`geometry ${r.id + 1} failed: ${r.error}`);
+          onDone(++done, starts.length);
+          next();
+        };
+        w.onerror = (event) => reject(new Error(event.message || "the worker could not start"));
+        next();
+      })));
+    } finally {
+      for (const w of workers) w.terminate();
+    }
+    return out;
+  }
+
+  /**
    * Conformer search in the browser: generate with a force field, relax every one with GFN2-xTB, rank by energy.
    * Returns the same shape the server returns for a conformer_search run.
    */
@@ -248,16 +358,12 @@
     const t0 = performance.now();
     say("embedding", "building starting geometries", 0.05);
     const starts = await embed(smiles, want * 2);
-    const m = await occ();
     const elements = starts[0].elements;
-    const relaxed = [];
-    for (let i = 0; i < starts.length; i++) {
-      say("relaxing", `GFN2-xTB on geometry ${i + 1} of ${starts.length}`, 0.15 + 0.8 * i / starts.length);
-      // One failed start must not lose the others: a bad embedding is dropped, not substituted.
-      try { relaxed.push(relax(m, elements, starts[i].coordinates, charge, uhf, 300)); }
-      catch (error) { console.warn(`geometry ${i + 1} failed: ${error.message}`); }
-      await new Promise(r => setTimeout(r, 0));   // lets the page repaint between geometries
-    }
+    const lanes = poolSize(starts.length);
+    say("relaxing", `relaxing ${starts.length} geometries with GFN2-xTB` +
+        (lanes > 1 ? ` on ${lanes} cores` : ""), 0.15);
+    const relaxed = await relaxAll(starts, elements, charge, uhf,
+      (d, total) => say("relaxing", `GFN2-xTB, ${d} of ${total} geometries`, 0.15 + 0.8 * d / total));
     const done = relaxed.length;
     const rows = relaxed
       .map((r, i) => ({ energy_eh: r.energy, coords: r.coordinates, converged: r.converged,

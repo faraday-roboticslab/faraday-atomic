@@ -15,8 +15,13 @@
           box-shadow: 0 1px 2px rgba(30,20,80,.04); }
   label { display: block; font-size: 13px; color: #5f5a85; margin-bottom: 4px; }
   input, select { width: 100%; padding: 9px 11px; border: 1px solid #d9d6ee; border-radius: 9px; font: inherit; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
-  .row > * { flex: 1 1 160px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  .row > * { flex: 1 1 160px; min-width: 0; }
+  /* The buttons get their own line: side by side on the same baseline, and never stretched to the
+     width of a form field, which is what put the hint text alongside a button as if captioning it. */
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  .actions button { flex: 0 0 auto; }
+  #hint { margin: 10px 0 0; }
   button { background: #6c4dff; color: #fff; border: 0; border-radius: 9px; padding: 10px 16px; font: inherit;
            font-weight: 600; cursor: pointer; }
   button:disabled { background: #b9b3dd; cursor: default; }
@@ -60,14 +65,13 @@
         <label for="q">Charge</label>
         <input id="q" type="number" value="0" step="1">
       </div>
-      <div style="flex:0 0 auto"><button id="go">Compute</button></div>
     </div>
-    <div class="row" style="margin-top:10px">
-      <div style="flex:0 0 auto"><button class="ghost" id="go-adme">ADME-Tox only</button></div>
-      <div style="flex:1 1 auto" class="sub" id="hint">
-        First run downloads the engine, about 34 MB. After that it is cached and starts immediately.
-      </div>
+    <div class="actions">
+      <button id="go">Compute</button>
+      <button class="ghost" id="go-adme">ADME-Tox only</button>
     </div>
+    <p class="sub" id="hint">First run downloads the engine, about 34 MB. After that it is cached and
+      starts immediately. Nothing is uploaded at any point.</p>
     <div class="bar" id="bar" hidden><i></i></div>
     <p class="sub" id="prog"></p>
   </div>
