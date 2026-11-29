@@ -162,19 +162,32 @@
     const O = await ocl();
     const mol = O.Molecule.fromSmiles(smiles);
     mol.addImplicitHydrogens();
-    const gen = new O.ConformerGenerator(Date.now() & 0xffff);
-    gen.initializeConformers(mol);
-    const out = [];
-    for (let i = 0; i < maxConformers; i++) {
-      // getNextConformerAsMolecule returns a Molecule already carrying the new coordinates.
-      const m = gen.getNextConformerAsMolecule();
-      if (!m) break;
-      const n = m.getAllAtoms(), coords = new Float64Array(3 * n), elements = [];
-      for (let a = 0; a < n; a++) {
-        coords[3 * a] = m.getAtomX(a); coords[3 * a + 1] = m.getAtomY(a); coords[3 * a + 2] = m.getAtomZ(a);
-        elements.push(m.getAtomLabel(a));
+
+    const harvest = (options) => {
+      const gen = new O.ConformerGenerator(Date.now() & 0xffff);
+      if (!gen.initializeConformers(mol, options)) return [];
+      const got = [];
+      for (let i = 0; i < maxConformers; i++) {
+        // getNextConformerAsMolecule returns a Molecule already carrying the new coordinates,
+        // and null once the strategy has no distinct torsion set left.
+        const m = gen.getNextConformerAsMolecule();
+        if (!m) break;
+        const n = m.getAllAtoms(), coords = new Float64Array(3 * n), elements = [];
+        for (let a = 0; a < n; a++) {
+          coords[3 * a] = m.getAtomX(a); coords[3 * a + 1] = m.getAtomY(a); coords[3 * a + 2] = m.getAtomZ(a);
+          elements.push(m.getAtomLabel(a));
+        }
+        got.push({ elements, coordinates: coords });
       }
-      out.push({ elements, coordinates: coords });
+      return got;
+    };
+
+    let out = harvest(undefined);
+    // The torsion database only rotates bonds between heavy atoms, so a hydroxyl or amine
+    // rotation yields a single starting geometry. Uniform 60 degree steps cover those too.
+    if (out.length < Math.min(maxConformers, 2)) {
+      const more = harvest({ use60degreeSteps: true });
+      if (more.length > out.length) out = more;
     }
     if (!out.length) throw new Error("No 3D structure could be built for this molecule.");
     return out;
