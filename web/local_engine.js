@@ -17,6 +17,9 @@
   const RDKIT_JS = "https://unpkg.com/@rdkit/rdkit@2026.9.3/dist/RDKit_minimal.js";
   const ANGSTROM_PER_BOHR = 0.529177210903;
   const HARTREE_KCAL = 627.509474;
+  const ELEMENTS = ["n","H","He","Li","Be","B","C","N","O","F","Ne","Na","Mg","Al","Si","P","S","Cl","Ar","K","Ca",
+                    "Sc","Ti","V","Cr","Mn","Fe","Co","Ni","Cu","Zn","Ga","Ge","As","Se","Br","Kr","Rb","Sr","Y",
+                    "Zr","Nb","Mo","Tc","Ru","Rh","Pd","Ag","Cd","In","Sn","Sb","Te","I","Xe"];
   const KB_KCAL = 0.0019872041;
   const T0 = 298.15;
 
@@ -479,8 +482,35 @@ onmessage = async (event) => {
     };
   }
 
+  /** Elements, formula and rotatable-bond count, read from RDKit so the interface can list a molecule. */
+  async function describe(smiles) {
+    const R = await rdkit();
+    const mol = R.get_mol(smiles);
+    if (!mol) throw new Error(`"${smiles}" is not a SMILES this build can read.`);
+    try {
+      const d = JSON.parse(mol.get_descriptors());
+      const graph = JSON.parse(mol.get_json());
+      const atoms = ((((graph.molecules || [])[0]) || {}).atoms) || [];
+      const counts = {};
+      let total = 0;
+      for (const a of atoms) {
+        const sym = ELEMENTS[a.z || 6] || "?";
+        const h = a.impHs || 0;
+        counts[sym] = (counts[sym] || 0) + 1;
+        if (h) counts.H = (counts.H || 0) + h;
+        total += 1 + h;
+      }
+      // Hill order: carbon, hydrogen, then the rest alphabetically.
+      const rest = Object.keys(counts).filter(e => e !== "C" && e !== "H").sort();
+      const order = (counts.C ? ["C"] : []).concat(counts.H ? ["H"] : []).concat(rest);
+      const formula = order.map(e => e + (counts[e] > 1 ? counts[e] : "")).join("");
+      return { status: "ok", issues: [], canonical_smiles: mol.get_smiles(), formula,
+               n_atoms: total, n_heavy_atoms: d.NumHeavyAtoms, n_rotatable_bonds: d.NumRotatableBonds };
+    } finally { mol.delete(); }
+  }
+
   window.AtomicLocal = {
-    capabilities, conformerSearch, vibrations, adme,
+    capabilities, conformerSearch, vibrations, adme, describe,
     onProgress: f => listeners.push(f),
     /** What the browser can and cannot do, for the interface to grey out the rest honestly. */
     supported: ["conformer_search", "adme"],
